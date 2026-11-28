@@ -61,31 +61,35 @@ describe('table recreation', () => {
     "INSERT INTO goals (id, exercise_id, type, kg, reps, created_at) VALUES ('g1', 'sq', 'strength', 100, 5, '2026-11-28T10:00:00.000-03:00')",
   ];
 
-  // One row per table that breaks a CHECK of that table, and the rule it must name.
+  // One row per table that breaks a rule of that table, and the error it must raise.
   const INVALID: Record<string, [string, string]> = {
     alternatives: [
       "INSERT INTO alternatives (exercise_id, alternative_id, position) VALUES ('sq', 'sq', 5)",
-      'alternatives_distinct_check',
+      'CHECK constraint failed: alternatives_distinct_check',
     ],
     blocks: [
       `INSERT INTO blocks (id, program_id, name, weeks, rir_by_week, start_at) VALUES ('b2', 'p1', 'b2', 0, '[]', 'x')`,
-      'blocks_weeks_check',
+      'CHECK constraint failed: blocks_weeks_check',
     ],
     days: [
       "INSERT INTO days (id, program_id, name, position) VALUES ('d2', 'p1', 'd2', -1)",
-      'days_position_check',
+      'CHECK constraint failed: days_position_check',
     ],
     exercises: [
       "INSERT INTO exercises (id, name, primary_group, equipment, increment) VALUES ('1x', 'x', 'chest', 'barbell', 1)",
-      'exercises_id_check',
+      'CHECK constraint failed: exercises_id_check',
     ],
     goals: [
       "INSERT INTO goals (id, type, created_at) VALUES ('g2', 'weight', 'x')",
-      'goals_type_check',
+      'CHECK constraint failed: goals_type_check',
+    ],
+    programs: [
+      "INSERT INTO programs (id, name, active, created_at) VALUES ('p2', 'p2', 1, 'x')",
+      'UNIQUE constraint failed: programs.active',
     ],
     slots: [
       "INSERT INTO slots (uid, day_id, exercise_id, position, mode, sets, rep_min, rep_max, rest_seconds) VALUES ('s2', 'd1', 'sq', 1, 'range', 0, 8, 12, 90)",
-      'slots_sets_check',
+      'CHECK constraint failed: slots_sets_check',
     ],
   };
 
@@ -172,8 +176,8 @@ describe('table recreation', () => {
         const definitions = sqlite.exec('SELECT sql FROM sqlite_master WHERE sql IS NOT NULL')[0];
         expect(definitions?.values.flat().join('\n')).not.toContain('__new_');
 
-        const [insert, rule] = INVALID[table]!;
-        expect(() => sqlite.run(insert)).toThrow(`CHECK constraint failed: ${rule}`);
+        const [insert, message] = INVALID[table]!;
+        expect(() => sqlite.run(insert)).toThrow(message);
       } finally {
         testDb.close();
       }
