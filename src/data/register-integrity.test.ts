@@ -309,7 +309,7 @@ describe('unique and check rules', () => {
       'CHECK constraint failed: sessions_block_week_deload_check',
     );
     expectViolation(
-      () => addSession('b', { blockId: 'b1', blockWeek: null, blockWeekDeload: true }),
+      () => addSession('b', { blockId: null, blockWeek: null, blockWeekDeload: true }),
       'CHECK constraint failed: sessions_block_week_deload_check',
     );
   });
