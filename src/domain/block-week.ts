@@ -1,0 +1,83 @@
+import { compareByDate } from './history';
+import type { BlockConfig, BlockWeek, SessionRecord } from './types';
+
+/** Days without training after which the app offers to repeat the week. */
+const PAUSE_DAYS = 14;
+
+const MS_PER_DAY = 86_400_000;
+
+/** Reserve target and deload flag of a zero-based week of the block. */
+export function blockWeekOf(block: BlockConfig, week: number): BlockWeek {
+  return { rir: block.rirByWeek[week] ?? '', deload: week === block.deloadWeek };
+}
+
+export interface BlockWeekInput {
+  dayIds: readonly string[];
+  weeksCount: number;
+  /** Only the sessions of the block in progress. */
+  sessions: readonly SessionRecord[];
+  /** Day and date of the session that is starting. */
+  dayId: string;
+  date: string;
+}
+
+export interface BlockWeekResult {
+  /** Zero-based week to save in the session that starts. */
+  week: number;
+  /** True when the block has no weeks left; `week` stays on the last one. */
+  blockComplete: boolean;
+  /** The week to repeat after a long pause, or null when no repeat is on offer. */
+  repeatWeek: number | null;
+}
+
+/** Days of the end of the last week that count as done: a repeated day starts the run over. */
+function lastRun(done: readonly DoneSession[], week: number): Set<string> {
+  let start = done.length;
+  while (start > 0 && done[start - 1]?.week === week) start -= 1;
+  const days = new Set<string>();
+  for (const { session } of done.slice(start)) {
+    if (days.has(session.dayId)) days.clear();
+    days.add(session.dayId);
+  }
+  return days;
+}
+
+interface DoneSession {
+  session: SessionRecord;
+  week: number;
+}
+
+/** Whole days between the local dates (first 10 characters) of two ISO dates. */
+function daysBetween(from: string, to: string): number {
+  return (Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / MS_PER_DAY;
+}
+
+/**
+ * Block week for the session that starts. The week moves on when every day of the program
+ * is done in the current week, or when the day that starts was already done in it. After the
+ * last week, `blockComplete` is set and the week stays on the last one. A repeat is on offer
+ * only when the week would move on and the last session is more than 14 days old.
+ */
+export function blockWeekFor(input: BlockWeekInput): BlockWeekResult {
+  const { dayIds, weeksCount, sessions, dayId, date } = input;
+  const done = sessions
+    .flatMap((session) =>
+      session.blockWeek !== null && dayIds.includes(session.dayId)
+        ? [{ session, week: session.blockWeek.week }]
+        : [],
+    )
+    .sort((a, b) => compareByDate(a.session, b.session));
+  const last = done[done.length - 1];
+  if (last === undefined) return { week: 0, blockComplete: false, repeatWeek: null };
+
+  const { week } = last;
+  const days = lastRun(done, week);
+  const advances = days.has(dayId) || dayIds.every((id) => days.has(id));
+  if (!advances) return { week, blockComplete: false, repeatWeek: null };
+
+  const lastWeek = Math.max(0, weeksCount - 1);
+  const repeatWeek = daysBetween(last.session.date, date) > PAUSE_DAYS ? week : null;
+  return week + 1 > lastWeek
+    ? { week: lastWeek, blockComplete: true, repeatWeek }
+    : { week: week + 1, blockComplete: false, repeatWeek };
+}

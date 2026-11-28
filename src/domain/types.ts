@@ -116,6 +116,13 @@ export interface BlockWeek {
   deload: boolean;
 }
 
+/** A block: week count, deload week (zero-based) and reserve target of each week. */
+export interface BlockConfig {
+  weeks: number;
+  deloadWeek: number | null;
+  rirByWeek: readonly string[];
+}
+
 export type LinearOutcome = 'achieved' | 'firstFail' | 'deload';
 
 export type EngineInfo =
