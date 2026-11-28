@@ -187,7 +187,6 @@ describe('blockWeekFor', () => {
   it('starts the run over when a day is repeated after accepting a repeat', () => {
     const week0 = DAYS.map((d, i) => done(`s${i}`, i + 1, d, 0));
     const repeated = [...week0, done('r1', 40, 'mon', 0)];
-    expect(blockWeekFor(input(repeated, 'tue', 41)).week).toBe(0);
     expect(blockWeekFor(input(repeated, 'tue', 41))).toEqual({
       week: 0,
       blockComplete: false,
