@@ -13,18 +13,12 @@ import {
   type Arbitrary,
 } from 'fast-check';
 
-import {
-  ADJUSTMENT_RULES,
-  LINEAR_OUTCOMES,
-  MEASURE_UNITS,
-  PROGRESSION_MODES,
-  SET_TYPES,
-} from '@/data/enums';
+import { engineInfoArb } from '@/data/arbitraries.fixtures';
+import { ADJUSTMENT_RULES, MEASURE_UNITS, PROGRESSION_MODES, SET_TYPES } from '@/data/enums';
 import { adjustmentLogRow, entryRow, setLogRow, sessionRow } from '@/data/rows';
 import * as schema from '@/data/schema';
 import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 import { formatWithOffset } from '@/data/time';
-import type { EngineInfo } from '@/domain/types';
 
 const NOW = '2026-11-28T10:00:00.000-03:00';
 
@@ -40,30 +34,6 @@ const isoArb = dateArb({
   noInvalidDate: true,
 }).chain((date) =>
   integer({ min: -720, max: 840 }).map((offset) => formatWithOffset(date, offset)),
-);
-
-const engineInfoArb: Arbitrary<EngineInfo> = oneof(
-  constant<EngineInfo>({ mode: 'range' }),
-  constant<EngineInfo>({ mode: 'free' }),
-  record(
-    {
-      mode: constant('linear' as const),
-      fails: integer({ min: 0, max: 50 }),
-      lastOutcome: nullable(constantFrom(...LINEAR_OUTCOMES)),
-    },
-    { noNullPrototype: true },
-  ),
-  record(
-    {
-      mode: constant('wave' as const),
-      cycle: integer({ min: 0, max: 20 }),
-      week: integer({ min: 0, max: 20 }),
-      weeksCount: integer({ min: 0, max: 20 }),
-      deload: boolean(),
-      invalidWeeks: boolean(),
-    },
-    { noNullPrototype: true },
-  ),
 );
 
 const blockWeekArb = oneof(
