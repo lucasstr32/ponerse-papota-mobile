@@ -19,6 +19,19 @@ function time(iso: string): number {
   return Date.parse(iso);
 }
 
+/**
+ * Orders sessions by `date`, then by `createdAt`, then by `id`. Gives 0 only for equal ids.
+ * Precondition: `date` and `createdAt` are valid dates (the data layer validates them).
+ */
+export function compareByDate(a: SessionRecord, b: SessionRecord): number {
+  const byDate = time(a.date) - time(b.date);
+  if (byDate !== 0) return byDate;
+  const byCreation = time(a.createdAt) - time(b.createdAt);
+  if (byCreation !== 0) return byCreation;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
+}
+
 export interface ExerciseSet {
   sessionId: string;
   createdAt: string;
@@ -54,6 +67,8 @@ export interface SlotHistoryItem {
   sessionId: string;
   createdAt: string;
   entry: EntryRecord;
+  /** True when the session was started in a deload week of its block. */
+  deload: boolean;
 }
 
 /**
@@ -78,7 +93,12 @@ export function slotTimeline(
       (e) => e.slotUid === slot.uid && e.replacesSlotUid === null && hasWork(e),
     );
     if (entry !== undefined)
-      history.push({ sessionId: session.id, createdAt: session.createdAt, entry });
+      history.push({
+        sessionId: session.id,
+        createdAt: session.createdAt,
+        entry,
+        deload: session.blockWeek?.deload === true,
+      });
   }
   return history;
 }

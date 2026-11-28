@@ -129,6 +129,14 @@ export function formatTargetMessage(message: TargetMessage): string {
   switch (message.mode) {
     case 'free':
       return text.free;
+    case 'deloadWeek':
+      return message.kg === null
+        ? fill(text.deloadWeek.goalNoKg, { sets: message.sets, reps: message.reps })
+        : fill(text.deloadWeek.goal, {
+            sets: message.sets,
+            reps: message.reps,
+            kg: formatDecimal(message.kg),
+          });
     case 'range':
       return rangeText(message);
     case 'linear':

@@ -133,7 +133,8 @@ export function proposeAdjustment(input: ProposeAdjustmentInput): AdjustmentProp
   if (weeks[n % weeks.length]?.some((segment) => segment.reps === 'máx') === true) return null;
 
   if (missed) {
-    const previous = timeline[timeline.length - 1];
+    // Deload sessions neither count in the streak nor break it.
+    const previous = timeline.filter((item) => !item.deload).pop();
     const missedTwice =
       previous !== undefined &&
       acceptedRule(adjustments, slot.uid, previous.sessionId) !== 'down' &&

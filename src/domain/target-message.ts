@@ -28,6 +28,7 @@ export type WaveStatus =
 
 export type TargetMessage =
   | { mode: 'free' }
+  | { mode: 'deloadWeek'; sets: number; reps: string; kg: number | null }
   | { mode: 'range'; kind: 'quality' }
   | {
       mode: 'range';
@@ -54,6 +55,11 @@ export interface TargetMessageInput extends PlanEntryInput {
   current: { id: string; createdAt: string };
   /** Live entry of the slot in the current session. */
   entry: EntryRecord;
+  /**
+   * The session after this one falls in a deload week (`block.deloadWeek === week + 1`).
+   * Only a weekly wave shows it in its next line; double and linear progression ignore it.
+   */
+  nextDeload?: boolean;
 }
 
 /** A weight worth showing: zero, negative or missing weights give null. */
@@ -67,8 +73,23 @@ function currentTargetKg(input: TargetMessageInput): number | null {
   return plan.sets[0]?.targetKg ?? null;
 }
 
+/** The deload week of a double or linear slot with the automatic deload, or null if none. */
+function deloadWeekMessage(input: TargetMessageInput): TargetMessage | null {
+  const { slot, deload } = input;
+  if (!deload || !slot.autoDeload) return null;
+  const sets = planEntry({ ...input, slot: { ...slot, warmup: 'none' } }).sets;
+  return {
+    mode: 'deloadWeek',
+    sets: sets.length,
+    reps: formatRepTarget(slot.repMin, slot.repMax),
+    kg: positiveKg(sets[0]?.targetKg),
+  };
+}
+
 function rangeMessage(input: TargetMessageInput): TargetMessage {
   const { slot, exercise, entry } = input;
+  const inDeload = deloadWeekMessage(input);
+  if (inDeload !== null) return inDeload;
   const increment = slot.increment ?? exercise.increment;
   if (increment === 0 && slot.repMin === slot.repMax) return { mode: 'range', kind: 'quality' };
 
@@ -93,13 +114,15 @@ function rangeMessage(input: TargetMessageInput): TargetMessage {
   return {
     mode: 'range',
     kind: 'achieved',
-    kg: positiveKg(planAfter(input, entry).sets[0]?.targetKg),
+    kg: positiveKg(planAfter({ ...input, nextDeload: false }, entry).sets[0]?.targetKg),
     reps: slot.repMin,
   };
 }
 
 function linearMessage(input: TargetMessageInput): TargetMessage {
   const { slot, entry } = input;
+  const inDeload = deloadWeekMessage(input);
+  if (inDeload !== null) return inDeload;
   const sets = workSets(entry);
   if (sets.length === 0 || sets.some((s) => s.reps === null)) {
     return {
@@ -110,7 +133,7 @@ function linearMessage(input: TargetMessageInput): TargetMessage {
       kg: positiveKg(currentTargetKg(input)),
     };
   }
-  const next = planAfter(input, entry);
+  const next = planAfter({ ...input, nextDeload: false }, entry);
   // `planAfter` of a linear slot always reports an outcome, since the live entry is in its history.
   if (next.info.mode !== 'linear' || next.info.lastOutcome === null) return { mode: 'free' };
   return {

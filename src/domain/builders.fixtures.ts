@@ -2,6 +2,7 @@ import type {
   AdjustmentLog,
   EntryRecord,
   ExerciseInfo,
+  SessionBlockWeek,
   SessionRecord,
   SetRecord,
   SlotConfig,
@@ -42,6 +43,7 @@ export function makeSlot(overrides: Partial<SlotConfig> = {}): SlotConfig {
     kg: 40,
     increment: null,
     warmup: 'none',
+    autoDeload: true,
     weeks: '',
     offsetKg: 0,
     resetAt: null,
@@ -79,12 +81,26 @@ export function makeEntry(overrides: Partial<EntryRecord> = {}): EntryRecord {
 }
 
 export function makeSession(overrides: Partial<SessionRecord> = {}): SessionRecord {
+  const createdAt = overrides.createdAt ?? '2026-01-01T10:00:00.000Z';
   return {
     id: 's1',
-    createdAt: '2026-01-01T10:00:00.000Z',
+    createdAt,
+    date: createdAt,
+    dayId: 'day1',
+    blockWeek: null,
     entries: [],
     ...overrides,
   };
+}
+
+/** An empty session of the given day, started at `date`. */
+export function daySession(
+  id: string,
+  date: string,
+  dayId: string,
+  blockWeek: SessionBlockWeek | null = null,
+): SessionRecord {
+  return makeSession({ id, createdAt: date, date, dayId, blockWeek });
 }
 
 /** A session holding a single entry of the given exercise with the given sets. */

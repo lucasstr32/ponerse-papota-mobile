@@ -1,4 +1,4 @@
-import { assert, array, integer, property } from 'fast-check';
+import { assert, array, integer, property, tuple } from 'fast-check';
 
 import {
   makeEntry,
@@ -9,7 +9,15 @@ import {
   sessionWith,
 } from './builders.fixtures';
 import type { SetRecord } from './types';
-import { exerciseSets, hasWork, loggedReps, slotHistory, slotTimeline, workSets } from './history';
+import {
+  compareByDate,
+  exerciseSets,
+  hasWork,
+  loggedReps,
+  slotHistory,
+  slotTimeline,
+  workSets,
+} from './history';
 
 describe('workSets and hasWork', () => {
   it('keeps work and control sets and drops warm-ups', () => {
@@ -197,6 +205,19 @@ describe('slotTimeline', () => {
   });
 });
 
+describe('slotTimeline deload flag', () => {
+  it('is set only for sessions started in a deload week', () => {
+    const slot = makeSlot();
+    const at = (day: number) => `2026-01-0${day}T10:00:00.000Z`;
+    const sessions = [
+      { ...sessionWith('a', at(1), 40, [10]), blockWeek: { week: 3, deload: true } },
+      { ...sessionWith('b', at(2), 40, [10]), blockWeek: { week: 1, deload: false } },
+      sessionWith('c', at(3), 40, [10]),
+    ];
+    expect(slotTimeline(sessions, slot).map((item) => item.deload)).toEqual([true, false, false]);
+  });
+});
+
 describe('exerciseSets', () => {
   const squat = (reps: number, extra: Partial<SetRecord> = {}): SetRecord =>
     makeSet({ kg: 100, reps, ...extra });
@@ -284,6 +305,55 @@ describe('exerciseSets', () => {
           exerciseSets(sessions, 'squat'),
         );
       }),
+    );
+  });
+});
+
+describe('compareByDate', () => {
+  const at = (day: number): string => new Date(Date.UTC(2026, 0, day)).toISOString();
+  const session = (id: string, date: string, createdAt: string) =>
+    makeSession({ id, date, createdAt });
+
+  it('orders by date before creation time', () => {
+    const older = session('a', at(1), at(9));
+    const newer = session('b', at(2), at(3));
+    expect(compareByDate(older, newer)).toBeLessThan(0);
+    expect(compareByDate(newer, older)).toBeGreaterThan(0);
+  });
+
+  it('breaks a date tie by creation time', () => {
+    const first = session('b', at(1), at(2));
+    const second = session('a', at(1), at(3));
+    expect(compareByDate(first, second)).toBeLessThan(0);
+    expect(compareByDate(second, first)).toBeGreaterThan(0);
+  });
+
+  it('breaks a tie of both by id', () => {
+    const a = session('a', at(1), at(2));
+    const b = session('b', at(1), at(2));
+    expect(compareByDate(a, b)).toBeLessThan(0);
+    expect(compareByDate(b, a)).toBeGreaterThan(0);
+  });
+
+  it('gives zero for the same session', () => {
+    const a = session('a', at(1), at(2));
+    expect(compareByDate(a, a)).toBe(0);
+  });
+
+  it('sorts to the same order whatever the input order', () => {
+    assert(
+      property(
+        array(tuple(integer({ min: 1, max: 4 }), integer({ min: 1, max: 4 })), { maxLength: 8 }),
+        (pairs) => {
+          const sessions = pairs.map(([d, c], i) => session(`s${i}`, at(d), at(c)));
+          const forward = [...sessions].sort(compareByDate).map((s) => s.id);
+          const backward = [...sessions]
+            .reverse()
+            .sort(compareByDate)
+            .map((s) => s.id);
+          expect(backward).toEqual(forward);
+        },
+      ),
     );
   });
 });

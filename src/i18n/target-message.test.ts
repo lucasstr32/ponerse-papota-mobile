@@ -176,6 +176,23 @@ const cases: [string, TargetMessage, string][] = [
   ],
 ];
 
+describe('deload week text', () => {
+  it('writes the sets, the reps and the weight', () => {
+    expect(formatTargetMessage({ mode: 'deloadWeek', sets: 2, reps: '10–12', kg: 40 })).toBe(
+      'Descarga: 2 × 10–12 con 40 kg',
+    );
+    expect(formatTargetMessage({ mode: 'deloadWeek', sets: 2, reps: '10–12', kg: 42.5 })).toBe(
+      'Descarga: 2 × 10–12 con 42,5 kg',
+    );
+  });
+
+  it('writes it without a weight', () => {
+    expect(formatTargetMessage({ mode: 'deloadWeek', sets: 2, reps: '5', kg: null })).toBe(
+      'Descarga: 2 × 5',
+    );
+  });
+});
+
 describe('fill', () => {
   it('keeps a placeholder without a parameter visible', () => {
     expect(fill('Hola {name} {missing}', { name: 'x' })).toBe('Hola x {missing}');
@@ -235,6 +252,7 @@ describe('formatTargetMessage', () => {
       constant<TargetMessage>({ mode: 'free' }),
       constant<TargetMessage>({ mode: 'range', kind: 'quality' }),
       constant<TargetMessage>({ mode: 'range', kind: 'addDifficulty' }),
+      kg.map((k): TargetMessage => ({ mode: 'deloadWeek', sets: 2, reps: '10–12', kg: k })),
       kg.chain((k) =>
         nat({ max: 60 }).map((missing): TargetMessage => ({
           mode: 'range',
