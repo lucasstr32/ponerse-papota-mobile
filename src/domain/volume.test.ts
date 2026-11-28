@@ -55,6 +55,26 @@ describe('muscleVolume', () => {
     );
   });
 
+  it('rounds the shares of the secondary groups to 2 decimals', () => {
+    const row: ExerciseMuscles = {
+      primary: 'back',
+      secondary: [
+        { group: 'biceps', weight: 0.3 },
+        { group: 'forearms', weight: 0.1 },
+      ],
+    };
+    const rowMuscles = new Map([['row', row]]);
+    const rowEntry = (count: number) =>
+      makeEntry({
+        exerciseId: 'row',
+        sets: Array.from({ length: count }, () => makeSet({ reps: 8 })),
+      });
+    const one = makeSession({ entries: [rowEntry(3)] });
+    expect(muscleVolume([one], rowMuscles).get('biceps')).toBe(0.9);
+    const many = [1, 2, 3].map((n) => makeSession({ id: `s${n}`, entries: [rowEntry(1)] }));
+    expect(muscleVolume(many, rowMuscles).get('forearms')).toBe(0.3);
+  });
+
   it('skips sets that are not effective', () => {
     const session = makeSession({
       entries: [

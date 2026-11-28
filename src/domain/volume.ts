@@ -27,7 +27,7 @@ export interface ExerciseMuscles {
 /**
  * Effective sets per muscle group: each adds 1 to the primary group and the share weight to
  * each secondary one. Counts every entry, replacements and added ones included; exercises
- * missing from `muscles` add nothing.
+ * missing from `muscles` add nothing. Totals are rounded to 2 decimals.
  */
 export function muscleVolume(
   sessions: readonly SessionRecord[],
@@ -47,7 +47,7 @@ export function muscleVolume(
       for (const share of info.secondary) add(share.group, effective * share.weight);
     }
   }
-  return volume;
+  return new Map([...volume].map(([group, total]): [string, number] => [group, snapKg(total)]));
 }
 
 /**
