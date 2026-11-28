@@ -7,8 +7,8 @@ import {
   MUSCLE_GROUPS,
   PROGRESSION_MODES,
   WARMUP_LEVELS,
-} from './enums';
-import type * as schema from './schema';
+} from '@/data/enums';
+import type * as schema from '@/data/schema';
 import {
   boundedInt,
   exerciseId,
@@ -20,7 +20,7 @@ import {
   reps,
   sets,
   weeks,
-} from './validation';
+} from '@/data/validation';
 
 const id = z.string().min(1);
 const position = boundedInt(0, 9999);

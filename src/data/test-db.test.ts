@@ -1,4 +1,4 @@
-import { createTestDatabase, type TestDatabase } from './test-db.fixtures';
+import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 
 let testDb: TestDatabase;
 

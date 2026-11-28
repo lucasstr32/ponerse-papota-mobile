@@ -3,8 +3,8 @@ import { migrate as migrateWithBundle } from 'drizzle-orm/expo-sqlite/migrator';
 import type { ExpoSQLiteDatabase } from 'drizzle-orm/expo-sqlite';
 import initSqlJs from 'sql.js';
 
-import migrations from './migrations/migrations';
-import * as schema from './schema';
+import migrations from '@/data/migrations/migrations';
+import * as schema from '@/data/schema';
 
 // The project has no Node types, so Node modules are reached through a typed `require`.
 interface NodeRequire {

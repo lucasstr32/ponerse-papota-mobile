@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 
-import * as schema from './schema';
-import { createTestDatabase, type TestDatabase } from './test-db.fixtures';
+import * as schema from '@/data/schema';
+import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 
 const NOW = '2026-11-28T10:00:00.000-03:00';
 

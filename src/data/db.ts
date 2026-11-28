@@ -2,7 +2,7 @@ import { drizzle } from 'drizzle-orm/expo-sqlite';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { openDatabaseSync } from 'expo-sqlite';
 
-import * as schema from './schema';
+import * as schema from '@/data/schema';
 
 const DATABASE_NAME = 'gym-tracker.db';
 

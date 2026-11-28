@@ -1,13 +1,13 @@
 import { getTableColumns } from 'drizzle-orm';
 
-import migrations from './migrations/migrations';
-import * as schema from './schema';
+import migrations from '@/data/migrations/migrations';
+import * as schema from '@/data/schema';
 import {
   applyMigrations,
   createTestDatabase,
   readMigrationFiles,
   type TestDatabase,
-} from './test-db.fixtures';
+} from '@/data/test-db.fixtures';
 
 const TABLES = {
   alternatives: schema.alternatives,

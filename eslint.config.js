@@ -15,6 +15,25 @@ module.exports = defineConfig([
     ],
   },
   {
+    // Data files import through the alias. The files drizzle-kit loads directly
+    // cannot resolve it, so they keep relative imports.
+    files: ['src/data/**/*.{ts,tsx}'],
+    ignores: ['src/data/schema.ts', 'src/data/enums.ts', 'src/data/schema-sql.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^\\.\\.?/',
+              message: 'Import through the @/ alias instead of a relative path.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // The domain layer is pure TypeScript: no UI, platform or storage imports.
     files: ['src/domain/**/*.{ts,tsx}'],
     rules: {

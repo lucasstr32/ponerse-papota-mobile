@@ -1,6 +1,6 @@
 import { openDatabaseSync } from 'expo-sqlite';
 
-import { openDatabase } from './db';
+import { openDatabase } from '@/data/db';
 
 jest.mock('expo-sqlite', () => ({ openDatabaseSync: jest.fn() }));
 

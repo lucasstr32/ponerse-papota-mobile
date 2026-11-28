@@ -1,7 +1,7 @@
 import { assert, integer, property, stringMatching, uniqueArray } from 'fast-check';
 
-import { ENUMS_MATCH_DOMAIN } from './enums';
-import { exerciseId, increment, kg, localDateTime, refOneRm } from './validation';
+import { ENUMS_MATCH_DOMAIN } from '@/data/enums';
+import { exerciseId, increment, kg, localDateTime, refOneRm } from '@/data/validation';
 
 const idArb = stringMatching(/^[a-z][a-z0-9-]{0,39}$/);
 

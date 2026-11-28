@@ -23,7 +23,7 @@ import {
   MUSCLE_GROUPS,
   PROGRESSION_MODES,
   WARMUP_LEVELS,
-} from './enums';
+} from '@/data/enums';
 import {
   alternativeRow,
   appMetaRow,
@@ -33,10 +33,10 @@ import {
   goalRow,
   programRow,
   slotRow,
-} from './rows';
-import * as schema from './schema';
-import { createTestDatabase, type TestDatabase } from './test-db.fixtures';
-import { toLocalIso } from './time';
+} from '@/data/rows';
+import * as schema from '@/data/schema';
+import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import { toLocalIso } from '@/data/time';
 
 const NOW = '2026-11-28T10:00:00.000-03:00';
 

@@ -11,9 +11,9 @@ import {
   stringMatching,
 } from 'fast-check';
 
-import { blockWeekOf } from '../domain/block-week';
-import type { BlockConfig, SlotConfig } from '../domain/types';
-import { PROGRESSION_MODES, WARMUP_LEVELS } from './enums';
+import { blockWeekOf } from '@/domain/block-week';
+import type { BlockConfig, SlotConfig } from '@/domain/types';
+import { PROGRESSION_MODES, WARMUP_LEVELS } from '@/data/enums';
 import {
   blockValues,
   slotValues,
@@ -21,9 +21,9 @@ import {
   toExerciseInfo,
   toSlotConfig,
   toStrengthGoal,
-} from './mappers';
-import * as schema from './schema';
-import { createTestDatabase, type TestDatabase } from './test-db.fixtures';
+} from '@/data/mappers';
+import * as schema from '@/data/schema';
+import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 
 const NOW = '2026-11-28T10:00:00.000-03:00';
 

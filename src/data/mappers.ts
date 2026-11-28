@@ -1,6 +1,6 @@
-import type { BlockConfig, ExerciseInfo, SlotConfig, StrengthGoal } from '../domain/types';
-import { blockRow, exerciseRow, goalRow, slotRow } from './rows';
-import type { blocks, exercises, goals, slots } from './schema';
+import type { BlockConfig, ExerciseInfo, SlotConfig, StrengthGoal } from '@/domain/types';
+import { blockRow, exerciseRow, goalRow, slotRow } from '@/data/rows';
+import type { blocks, exercises, goals, slots } from '@/data/schema';
 
 type ExerciseRow = typeof exercises.$inferSelect;
 type SlotRow = typeof slots.$inferSelect;

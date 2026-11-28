@@ -1,7 +1,7 @@
 import { assert, date as dateArb, integer, property } from 'fast-check';
 
-import { formatWithOffset, toLocalIso } from './time';
-import { localDateTime } from './validation';
+import { formatWithOffset, toLocalIso } from '@/data/time';
+import { localDateTime } from '@/data/validation';
 
 const dates = dateArb({
   min: new Date('1970-01-02T00:00:00Z'),
