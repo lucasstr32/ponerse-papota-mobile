@@ -141,6 +141,12 @@ describe('table recreation', () => {
         await applyMigrations(db, recreationBundle(statements));
         sqlite.run('PRAGMA foreign_keys = ON');
 
+        expect(count(sqlite, '__drizzle_migrations')).toBe(2);
+        const recreated = sqlite.exec(
+          `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '${table}'`,
+        )[0]?.values[0]?.[0];
+        expect(recreated).toContain(`CONSTRAINT "${table}_probe_check" CHECK(1 = 1)`);
+
         expect(Object.keys(INVALID).map((name) => count(sqlite, name))).toEqual(before);
         expect(sqlite.exec('PRAGMA foreign_key_check')).toEqual([]);
         expect(sqlite.exec('PRAGMA integrity_check')[0]?.values).toEqual([['ok']]);
