@@ -1,0 +1,350 @@
+import { getTableColumns } from 'drizzle-orm';
+import {
+  array,
+  assert,
+  asyncProperty,
+  boolean,
+  constant,
+  constantFrom,
+  date as dateArb,
+  integer,
+  option,
+  property,
+  record,
+  stringMatching,
+  uniqueArray,
+  type Arbitrary,
+} from 'fast-check';
+
+import {
+  EQUIPMENT,
+  GOAL_TYPES,
+  MEASURE_UNITS,
+  MUSCLE_GROUPS,
+  PROGRESSION_MODES,
+  WARMUP_LEVELS,
+} from './enums';
+import {
+  alternativeRow,
+  appMetaRow,
+  blockRow,
+  dayRow,
+  exerciseRow,
+  goalRow,
+  programRow,
+  slotRow,
+} from './rows';
+import * as schema from './schema';
+import { createTestDatabase, type TestDatabase } from './test-db.fixtures';
+import { toLocalIso } from './time';
+
+const NOW = '2026-11-28T10:00:00.000-03:00';
+
+const text = stringMatching(/^[A-Za-z0-9 ]{1,20}$/);
+const idArb = stringMatching(/^[a-z][a-z0-9-]{0,15}$/);
+const cents = (min: number, max: number) => integer({ min, max }).map((n) => n / 100);
+const isoArb = dateArb({
+  min: new Date('2000-01-01T00:00:00Z'),
+  max: new Date('2100-01-01T00:00:00Z'),
+  noInvalidDate: true,
+}).map(toLocalIso);
+const nullable = <T>(arb: Arbitrary<T>) => option(arb, { nil: null });
+
+let testDb: TestDatabase;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+});
+
+afterAll(() => {
+  testDb.close();
+});
+
+/** Empties every table and adds the rows the table under test points at. */
+function reset(): void {
+  for (const table of [
+    'slots',
+    'days',
+    'blocks',
+    'goals',
+    'programs',
+    'alternatives',
+    'exercises',
+    'app_meta',
+  ]) {
+    testDb.sqlite.run(`DELETE FROM ${table}`);
+  }
+  testDb.sqlite.run(
+    "INSERT INTO exercises (id, name, primary_group, equipment, increment) VALUES ('ex1', 'ex1', 'chest', 'barbell', 2.5), ('ex2', 'ex2', 'back', 'barbell', 2.5)",
+  );
+  testDb.sqlite.run(
+    `INSERT INTO programs (id, name, created_at) VALUES ('prog1', 'prog1', '${NOW}')`,
+  );
+  testDb.sqlite.run(
+    "INSERT INTO days (id, program_id, name, position) VALUES ('day1', 'prog1', 'day1', 0)",
+  );
+}
+
+describe('row schemas', () => {
+  it.each([
+    ['exercises', schema.exercises, exerciseRow],
+    ['alternatives', schema.alternatives, alternativeRow],
+    ['programs', schema.programs, programRow],
+    ['blocks', schema.blocks, blockRow],
+    ['days', schema.days, dayRow],
+    ['slots', schema.slots, slotRow],
+    ['goals', schema.goals, goalRow],
+    ['app_meta', schema.appMeta, appMetaRow],
+  ] as const)('%s has the same keys as the table', (_name, table, row) => {
+    expect(Object.keys(row.shape).sort()).toEqual(Object.keys(getTableColumns(table)).sort());
+  });
+});
+
+describe('round trip through the database', () => {
+  it('exercises', async () => {
+    const arb = record({
+      id: idArb,
+      name: text,
+      primaryGroup: constantFrom(...MUSCLE_GROUPS),
+      secondaryGroups: array(
+        record({
+          group: constantFrom(...MUSCLE_GROUPS),
+          weight: integer({ min: 1, max: 100 }).map((n) => n / 100),
+        }),
+        { maxLength: 3 },
+      ),
+      equipment: constantFrom(...EQUIPMENT),
+      increment: cents(0, 5000),
+      unit: constantFrom(...MEASURE_UNITS),
+      bodyweight: boolean(),
+      fromFloor: boolean(),
+      unilateral: boolean(),
+      isBase: boolean(),
+      archived: boolean(),
+      techniqueNote: text,
+      videoUrl: nullable(text),
+    });
+    await assert(
+      asyncProperty(arb, async (row) => {
+        reset();
+        testDb.db.insert(schema.exercises).values(row).run();
+        const stored = testDb.db
+          .select()
+          .from(schema.exercises)
+          .all()
+          .find((r) => r.id === row.id);
+        expect(exerciseRow.parse(stored)).toEqual(row);
+      }),
+    );
+  });
+
+  it('alternatives', async () => {
+    const arb = record({ position: integer({ min: 0, max: 50 }) });
+    await assert(
+      asyncProperty(arb, async ({ position }) => {
+        reset();
+        const row = { exerciseId: 'ex1', alternativeId: 'ex2', position };
+        testDb.db.insert(schema.alternatives).values(row).run();
+        expect(alternativeRow.parse(testDb.db.select().from(schema.alternatives).get())).toEqual(
+          row,
+        );
+      }),
+    );
+  });
+
+  it('programs', async () => {
+    const arb = record({ id: idArb, name: text, active: boolean(), createdAt: isoArb });
+    await assert(
+      asyncProperty(arb, async (row) => {
+        reset();
+        testDb.db.insert(schema.programs).values(row).run();
+        const stored = testDb.db
+          .select()
+          .from(schema.programs)
+          .all()
+          .find((r) => r.id === row.id);
+        expect(programRow.parse(stored)).toEqual(row);
+      }),
+    );
+  });
+
+  it('blocks, with the order of ref_one_rm kept', async () => {
+    const arb = integer({ min: 1, max: 12 }).chain((weeks) =>
+      record({
+        id: idArb,
+        programId: constant('prog1'),
+        name: text,
+        weeks: constant(weeks),
+        deloadWeek: nullable(integer({ min: 0, max: weeks - 1 })),
+        rirByWeek: array(text, { minLength: weeks, maxLength: weeks }),
+        startAt: isoArb,
+        endAt: nullable(isoArb),
+        refOneRm: uniqueArray(idArb, { maxLength: 8 }).chain((ids) =>
+          array(
+            integer({ min: 1, max: 5000 }).map((n) => n / 10),
+            {
+              minLength: ids.length,
+              maxLength: ids.length,
+            },
+          ).map((values) => Object.fromEntries(ids.map((key, i) => [key, values[i] as number]))),
+        ),
+      }),
+    );
+    await assert(
+      asyncProperty(arb, async (row) => {
+        reset();
+        testDb.db.insert(schema.blocks).values(row).run();
+        const parsed = blockRow.parse(testDb.db.select().from(schema.blocks).get());
+        expect(parsed).toEqual(row);
+        expect(Object.keys(parsed.refOneRm)).toEqual(Object.keys(row.refOneRm));
+      }),
+    );
+  });
+
+  it('days', async () => {
+    const arb = record({
+      id: idArb,
+      programId: constant('prog1'),
+      name: text,
+      position: integer({ min: 0, max: 20 }),
+      weekday: nullable(integer({ min: 1, max: 7 })),
+    });
+    await assert(
+      asyncProperty(arb, async (row) => {
+        reset();
+        testDb.sqlite.run('DELETE FROM days');
+        testDb.db.insert(schema.days).values(row).run();
+        expect(dayRow.parse(testDb.db.select().from(schema.days).get())).toEqual(row);
+      }),
+    );
+  });
+
+  it('slots', async () => {
+    const arb = integer({ min: 1, max: 999 }).chain((repMin) =>
+      record({
+        uid: idArb,
+        dayId: constant('day1'),
+        exerciseId: constantFrom('ex1', 'ex2'),
+        position: integer({ min: 0, max: 20 }),
+        mode: constantFrom(...PROGRESSION_MODES),
+        sets: integer({ min: 1, max: 20 }),
+        repMin: constant(repMin),
+        repMax: integer({ min: repMin, max: 999 }),
+        kg: nullable(cents(-20000, 100000)),
+        increment: nullable(cents(0, 5000)),
+        warmup: constantFrom(...WARMUP_LEVELS),
+        restSeconds: integer({ min: 0, max: 900 }),
+        supersetGroup: nullable(text),
+        rirTarget: nullable(text),
+        note: text,
+        weeks: text,
+        offsetKg: cents(-20000, 100000),
+        resetAt: nullable(isoArb),
+        autoDeload: boolean(),
+      }),
+    );
+    await assert(
+      asyncProperty(arb, async (row) => {
+        reset();
+        testDb.db.insert(schema.slots).values(row).run();
+        expect(slotRow.parse(testDb.db.select().from(schema.slots).get())).toEqual(row);
+      }),
+    );
+  });
+
+  it('goals', async () => {
+    const arb = record({
+      id: idArb,
+      exerciseId: constant('ex1'),
+      type: constantFrom(...GOAL_TYPES),
+      kg: cents(1, 100000),
+      reps: integer({ min: 1, max: 999 }),
+      bodyweightMultiple: nullable(integer({ min: 1, max: 500 }).map((n) => n / 100)),
+      deadline: nullable(isoArb),
+      achievedAt: nullable(isoArb),
+      createdAt: isoArb,
+    });
+    await assert(
+      asyncProperty(arb, async (row) => {
+        reset();
+        testDb.db.insert(schema.goals).values(row).run();
+        expect(goalRow.parse(testDb.db.select().from(schema.goals).get())).toEqual(row);
+      }),
+    );
+  });
+
+  it('app_meta', async () => {
+    const arb = record({ key: idArb, value: text });
+    await assert(
+      asyncProperty(arb, async (row) => {
+        reset();
+        testDb.db.insert(schema.appMeta).values(row).run();
+        expect(appMetaRow.parse(testDb.db.select().from(schema.appMeta).get())).toEqual(row);
+      }),
+    );
+  });
+});
+
+describe('rejections', () => {
+  const block = {
+    id: 'b',
+    programId: 'prog1',
+    name: 'b',
+    weeks: 4,
+    deloadWeek: 3,
+    rirByWeek: ['3', '2', '1', '5'],
+    startAt: NOW,
+    endAt: null,
+    refOneRm: { sq: 99 },
+  };
+
+  it('rejects an rirByWeek whose length is not weeks', () => {
+    assert(
+      property(integer({ min: 1, max: 12 }), integer({ min: 0, max: 14 }), (weeks, length) => {
+        const row = {
+          ...block,
+          weeks,
+          deloadWeek: null,
+          rirByWeek: Array.from({ length }, () => '2'),
+        };
+        expect(blockRow.safeParse(row).success).toBe(length === weeks);
+      }),
+    );
+  });
+
+  it('rejects a deloadWeek outside [0, weeks - 1]', () => {
+    assert(
+      property(integer({ min: 1, max: 12 }), integer({ min: -3, max: 15 }), (weeks, deloadWeek) => {
+        const row = {
+          ...block,
+          weeks,
+          deloadWeek,
+          rirByWeek: Array.from({ length: weeks }, () => '2'),
+        };
+        expect(blockRow.safeParse(row).success).toBe(deloadWeek >= 0 && deloadWeek < weeks);
+      }),
+    );
+  });
+
+  it('rejects dates with Z', () => {
+    expect(blockRow.safeParse({ ...block, startAt: '2026-11-28T10:00:00.000Z' }).success).toBe(
+      false,
+    );
+  });
+
+  it('rejects a strength goal without kg', () => {
+    const goal = {
+      id: 'g',
+      exerciseId: 'ex1',
+      type: 'strength' as const,
+      kg: null,
+      reps: 5,
+      bodyweightMultiple: null,
+      deadline: null,
+      achievedAt: null,
+      createdAt: NOW,
+    };
+    expect(goalRow.safeParse(goal).success).toBe(false);
+    expect(goalRow.safeParse({ ...goal, type: 'reps' }).success).toBe(true);
+  });
+});
