@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import {
   check,
   index,
@@ -8,7 +8,6 @@ import {
   sqliteTable,
   text,
   uniqueIndex,
-  type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 
 import {
@@ -20,14 +19,11 @@ import {
   WARMUP_LEVELS,
   type MuscleGroup,
 } from './enums';
+import { oneOf } from './schema-sql';
 
-// Only relative imports here: drizzle-kit does not resolve the `@/` alias.
+// Only relative imports here (and in schema-sql.ts): drizzle-kit does not resolve the `@/` alias.
 // Dates are ISO 8601 text with a numeric offset; JSON columns and decimals are validated
 // with zod (see rows.ts), and the CHECK constraints are a second line of defense.
-
-function oneOf(column: AnySQLiteColumn, values: readonly string[]): SQL {
-  return sql`${column} IN (${sql.raw(values.map((value) => `'${value}'`).join(', '))})`;
-}
 
 /** A boolean stored as 0 or 1, with the default written as a number (not TRUE or FALSE). */
 function flag(name: string, initial: 0 | 1) {
