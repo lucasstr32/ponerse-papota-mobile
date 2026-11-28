@@ -274,6 +274,56 @@ describe('proposeAdjustment', () => {
     expect(result?.rule).toBe('hold');
   });
 
+  describe('with a deload session in between', () => {
+    const deloadSession = (index: number, entry: EntryRecord): SessionRecord => ({
+      ...sessionOf(index, entry),
+      blockWeek: { week: 3, deload: true },
+    });
+    const weekFour = work([3, 3, 2, 2, 2], { kg: 72.5, target: '3' });
+
+    it('skips the deload session when counting the missed streak, however it went', () => {
+      for (const deloaded of [work([3, 3, 3], { kg: 60, target: '3' }), work([1, 1], { kg: 60 })]) {
+        const result = proposeAdjustment({
+          ...base,
+          slot: plain,
+          sessions: [...missedWeekThree(), deloadSession(3, deloaded)],
+          adjustments: [holdOnThird],
+          entry: weekFour,
+        });
+        expect(result).toEqual({
+          rule: 'down',
+          reason: 'missedTwice',
+          offsetBefore: 0,
+          offsetAfter: -7.5,
+        });
+      }
+    });
+
+    it('holds when only the deload session was missed and the last common one went well', () => {
+      const wellDone = [
+        ...missedWeekThree().slice(0, 2),
+        sessionOf(2, work([3, 3, 3, 3, 3], { kg: 70, target: '3' })),
+      ];
+      const result = proposeAdjustment({
+        ...base,
+        slot: plain,
+        sessions: [...wellDone, deloadSession(3, work([1, 1], { kg: 60, target: '3' }))],
+        entry: weekFour,
+      });
+      expect(result?.rule).toBe('hold');
+    });
+
+    it('holds when the deload session is the only one before', () => {
+      const result = proposeAdjustment({
+        ...base,
+        slot: plain,
+        sessions: [deloadSession(0, work([1, 1], { kg: 60, target: '3' }))],
+        entry: weekFour,
+      });
+      expect(result?.rule).toBe('hold');
+    });
+  });
+
   it('proposes nothing for an entry of another slot', () => {
     expect(
       proposeAdjustment({
