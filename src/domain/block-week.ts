@@ -24,22 +24,36 @@ export interface BlockWeekInput {
 export interface BlockWeekResult {
   /** Zero-based week to save in the session that starts. */
   week: number;
-  /** True when the block has no weeks left; `week` stays on the last one. */
+  /**
+   * True once the last week is done (every day of it, or a day done again in it); it stays
+   * true for anything saved in that week afterwards, a repeat included. `week` stays on the
+   * last one.
+   */
   blockComplete: boolean;
   /** The week to repeat after a long pause, or null when no repeat is on offer. */
   repeatWeek: number | null;
 }
 
 /** Days of the end of the last week that count as done: a repeated day starts the run over. */
-function lastRun(done: readonly DoneSession[], week: number): Set<string> {
+function lastRun(done: readonly DoneSession[], week: number): WeekRun {
   let start = done.length;
   while (start > 0 && done[start - 1]?.week === week) start -= 1;
   const days = new Set<string>();
+  let restarted = false;
   for (const { session } of done.slice(start)) {
-    if (days.has(session.dayId)) days.clear();
+    if (days.has(session.dayId)) {
+      days.clear();
+      restarted = true;
+    }
     days.add(session.dayId);
   }
-  return days;
+  return { days, restarted };
+}
+
+interface WeekRun {
+  days: Set<string>;
+  /** True when a day was repeated and the run started over. */
+  restarted: boolean;
 }
 
 interface DoneSession {
@@ -71,13 +85,16 @@ export function blockWeekFor(input: BlockWeekInput): BlockWeekResult {
   if (last === undefined) return { week: 0, blockComplete: false, repeatWeek: null };
 
   const { week } = last;
-  const days = lastRun(done, week);
-  const advances = days.has(dayId) || dayIds.every((id) => days.has(id));
+  const lastWeek = Math.max(0, weeksCount - 1);
+  const run = lastRun(done, week);
+  const advances = run.days.has(dayId) || dayIds.every((id) => run.days.has(id));
+  if (week >= lastWeek && (advances || run.restarted)) {
+    const repeatWeek =
+      advances && daysBetween(last.session.date, date) > PAUSE_DAYS ? lastWeek : null;
+    return { week: lastWeek, blockComplete: true, repeatWeek };
+  }
   if (!advances) return { week, blockComplete: false, repeatWeek: null };
 
-  const lastWeek = Math.max(0, weeksCount - 1);
   const repeatWeek = daysBetween(last.session.date, date) > PAUSE_DAYS ? week : null;
-  return week + 1 > lastWeek
-    ? { week: lastWeek, blockComplete: true, repeatWeek }
-    : { week: week + 1, blockComplete: false, repeatWeek };
+  return { week: week + 1, blockComplete: false, repeatWeek };
 }

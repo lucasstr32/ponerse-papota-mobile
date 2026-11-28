@@ -76,6 +76,42 @@ describe('blockWeekFor', () => {
     });
   });
 
+  it('keeps the block complete while training goes on in the last week', () => {
+    const week3 = DAYS.map((d, i) => done(`s${i}`, i + 1, d, 3));
+    const complete = { week: 3, blockComplete: true, repeatWeek: null };
+    expect(blockWeekFor(input(week3, 'mon', 8))).toEqual(complete);
+    const more = [...week3, done('x', 8, 'mon', 3)];
+    expect(blockWeekFor(input(more, 'tue', 9))).toEqual(complete);
+    const evenMore = [...more, done('y', 9, 'tue', 3)];
+    expect(blockWeekFor(input(evenMore, 'thu', 10))).toEqual(complete);
+  });
+
+  it('keeps the block complete after the last week ends on a day done again', () => {
+    const sessions = [done('a', 1, 'mon', 3), done('b', 2, 'tue', 3)];
+    expect(blockWeekFor(input(sessions, 'mon', 8)).blockComplete).toBe(true);
+    const more = [...sessions, done('c', 8, 'mon', 3)];
+    expect(blockWeekFor(input(more, 'thu', 9))).toEqual({
+      week: 3,
+      blockComplete: true,
+      repeatWeek: null,
+    });
+  });
+
+  it('keeps the block complete after accepting to repeat the last week', () => {
+    const week3 = DAYS.map((d, i) => done(`s${i}`, i + 1, d, 3));
+    expect(blockWeekFor(input(week3, 'mon', 40))).toEqual({
+      week: 3,
+      blockComplete: true,
+      repeatWeek: 3,
+    });
+    const repeated = [...week3, done('r1', 40, 'mon', 3)];
+    expect(blockWeekFor(input(repeated, 'tue', 41))).toEqual({
+      week: 3,
+      blockComplete: true,
+      repeatWeek: null,
+    });
+  });
+
   it('does not complete the block on the last week before its end', () => {
     const sessions = [done('a', 1, 'mon', 3)];
     expect(blockWeekFor(input(sessions, 'tue', 2))).toEqual({
@@ -113,6 +149,11 @@ describe('blockWeekFor', () => {
     const week0 = DAYS.map((d, i) => done(`s${i}`, i + 1, d, 0));
     const repeated = [...week0, done('r1', 40, 'mon', 0)];
     expect(blockWeekFor(input(repeated, 'tue', 41)).week).toBe(0);
+    expect(blockWeekFor(input(repeated, 'tue', 41))).toEqual({
+      week: 0,
+      blockComplete: false,
+      repeatWeek: null,
+    });
     expect(blockWeekFor(input(repeated, 'mon', 41)).week).toBe(1);
     expect(blockWeekFor(input([...repeated, done('r2', 41, 'tue', 0)], 'mon', 42)).week).toBe(1);
   });
@@ -142,27 +183,32 @@ describe('blockWeekFor', () => {
 
   it('follows the day cycle one session at a time', () => {
     assert(
-      property(integer({ min: 1, max: 5 }), integer({ min: 1, max: 5 }), (weeksCount, count) => {
-        const dayIds = DAYS.slice(0, count > 4 ? 4 : count);
-        const length = dayIds.length;
-        const saved: SessionRecord[] = [];
-        for (let k = 0; k <= weeksCount * length; k += 1) {
-          const dayId = nextDay(dayIds, saved) ?? 'none';
-          const result = blockWeekFor({
-            dayIds,
-            weeksCount,
-            sessions: saved,
-            dayId,
-            date: at(k + 1),
-          });
-          expect(result.week).toBe(Math.min(Math.floor(k / length), weeksCount - 1));
-          expect(result.blockComplete).toBe(k === weeksCount * length);
-          expect(result.repeatWeek).toBeNull();
-          expect(result.week).toBeGreaterThanOrEqual(0);
-          expect(result.week).toBeLessThanOrEqual(weeksCount - 1);
-          saved.push(done(`s${k}`, k + 1, dayId, result.week));
-        }
-      }),
+      property(
+        integer({ min: 1, max: 5 }),
+        integer({ min: 1, max: 5 }),
+        integer({ min: 0, max: 4 }),
+        (weeksCount, count, extra) => {
+          const dayIds = DAYS.slice(0, count > 4 ? 4 : count);
+          const length = dayIds.length;
+          const saved: SessionRecord[] = [];
+          for (let k = 0; k <= weeksCount * length + extra; k += 1) {
+            const dayId = nextDay(dayIds, saved) ?? 'none';
+            const result = blockWeekFor({
+              dayIds,
+              weeksCount,
+              sessions: saved,
+              dayId,
+              date: at(k + 1),
+            });
+            expect(result.week).toBe(Math.min(Math.floor(k / length), weeksCount - 1));
+            expect(result.blockComplete).toBe(k >= weeksCount * length);
+            expect(result.repeatWeek).toBeNull();
+            expect(result.week).toBeGreaterThanOrEqual(0);
+            expect(result.week).toBeLessThanOrEqual(weeksCount - 1);
+            saved.push(done(`s${k}`, k + 1, dayId, result.week));
+          }
+        },
+      ),
     );
   });
 
