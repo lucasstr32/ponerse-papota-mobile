@@ -58,7 +58,9 @@ export function bundleUpTo(count: number, bundle: MigrationBundle = migrations):
     migrations: Object.fromEntries(
       entries.map(({ idx }) => {
         const key = `m${String(idx).padStart(4, '0')}`;
-        return [key, bundle.migrations[key] ?? ''];
+        const sql = bundle.migrations[key];
+        if (sql === undefined) throw new Error(`The bundle has no migration ${key}`);
+        return [key, sql];
       }),
     ),
   };
