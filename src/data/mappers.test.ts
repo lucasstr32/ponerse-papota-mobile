@@ -10,6 +10,7 @@ import {
   record,
   stringMatching,
 } from 'fast-check';
+import { ZodError } from 'zod';
 
 import { blockWeekOf } from '@/domain/block-week';
 import type { BlockConfig, SlotConfig } from '@/domain/types';
@@ -54,6 +55,16 @@ function reset(): void {
   testDb.sqlite.run(
     "INSERT INTO days (id, program_id, name, position) VALUES ('day1', 'prog1', 'day1', 0)",
   );
+}
+
+function issuePaths(fn: () => unknown): PropertyKey[][] {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof ZodError) return error.issues.map((issue) => issue.path);
+    throw error;
+  }
+  throw new Error('Expected a ZodError');
 }
 
 const placement = {
@@ -144,14 +155,16 @@ it('throws on an invalid row', () => {
       ),
     ),
   ).toThrow();
-  expect(() =>
-    toBlockConfig(
-      blockValues(
-        { weeks: 4, deloadWeek: 3, rirByWeek: ['3', '', '1', '5'] },
-        { id: 'b', programId: 'p', name: 'b', startAt: NOW, endAt: null, refOneRm: {} },
+  expect(
+    issuePaths(() =>
+      toBlockConfig(
+        blockValues(
+          { weeks: 4, deloadWeek: 3, rirByWeek: ['3', '', '1', '5'] },
+          { id: 'b', programId: 'p', name: 'b', startAt: NOW, endAt: null, refOneRm: {} },
+        ),
       ),
     ),
-  ).toThrow();
+  ).toEqual([['rirByWeek', 1]]);
 });
 
 it('gives the deload week of the example block from the stored row', () => {
