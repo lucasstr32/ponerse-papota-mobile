@@ -252,7 +252,60 @@ describe('the session record', () => {
       srpe: null,
       entries: [],
     };
-    expect(() => sessionRows(session, details)).toThrow();
+    expect(() => sessionRows(session, details)).toThrow('one item per entry');
+  });
+
+  it('rejects details with fewer sets than the entry', () => {
+    const session: SessionRecord = {
+      id: 'se1',
+      createdAt: NOW,
+      date: NOW,
+      dayId: 'd1',
+      blockWeek: null,
+      entries: [
+        {
+          slotUid: null,
+          replacesSlotUid: null,
+          exerciseId: 'ex1',
+          sets: [
+            {
+              type: 'work',
+              targetKg: null,
+              targetReps: '8',
+              kg: null,
+              reps: null,
+              rir: null,
+              done: false,
+              failed: false,
+            },
+          ],
+        },
+      ],
+    };
+    const details: SessionDetails = {
+      programId: 'p1',
+      blockId: null,
+      dayName: 'Day 1',
+      finished: true,
+      startAt: NOW,
+      endAt: null,
+      note: '',
+      srpe: null,
+      entries: [
+        {
+          id: 'en0',
+          exerciseName: 'ex1',
+          mode: 'range',
+          restSeconds: 90,
+          note: '',
+          unit: 'reps',
+          increment: 2.5,
+          engineInfo: { mode: 'range' },
+          sets: [],
+        },
+      ],
+    };
+    expect(() => sessionRows(session, details)).toThrow('one item per set');
   });
 
   it('rejects an entry of another session and a set without its entry', () => {
