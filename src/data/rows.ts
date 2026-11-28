@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
 import {
+  ADJUSTMENT_RULES,
   EQUIPMENT,
   GOAL_TYPES,
+  LINEAR_OUTCOMES,
   MEASURE_UNITS,
   MUSCLE_GROUPS,
   PROGRESSION_MODES,
+  SET_TYPES,
   WARMUP_LEVELS,
 } from '@/data/enums';
 import type * as schema from '@/data/schema';
@@ -15,13 +18,17 @@ import {
   increment,
   kg,
   localDateTime,
+  loggedReps,
   refOneRm,
   restSeconds,
   reps,
+  rir,
   rirLabel,
   sets,
+  srpe,
   weeks,
 } from '@/data/validation';
+import type { EngineInfo } from '@/domain/types';
 
 const id = z.string().min(1);
 const position = boundedInt(0, 9999);
@@ -132,6 +139,97 @@ export const goalRow = z
       (row.exerciseId !== null && row.kg !== null && row.kg > 0 && row.reps !== null),
     { message: 'A strength goal needs an exercise, kg and reps' },
   ) satisfies z.ZodType<typeof schema.goals.$inferSelect>;
+
+export const sessionRow = z
+  .object({
+    id,
+    createdAt: localDateTime,
+    date: localDateTime,
+    programId: id,
+    blockId: id.nullable(),
+    blockWeek: boundedInt(0, 51).nullable(),
+    blockWeekDeload: z.boolean().nullable(),
+    dayId: id,
+    dayName: z.string().min(1),
+    finished: z.boolean(),
+    startAt: localDateTime,
+    endAt: localDateTime.nullable(),
+    note: z.string(),
+    srpe: srpe.nullable(),
+  })
+  .refine((row) => (row.blockWeek === null) === (row.blockWeekDeload === null), {
+    message: 'blockWeek and blockWeekDeload are both set or both null',
+    path: ['blockWeekDeload'],
+  })
+  .refine((row) => (row.blockId === null) === (row.blockWeek === null), {
+    message: 'blockId and blockWeek are both set or both null',
+    path: ['blockId'],
+  }) satisfies z.ZodType<typeof schema.sessions.$inferSelect>;
+
+const count = boundedInt(0, 9999);
+
+/** What the progression engine knew when the entry was logged, by mode. */
+export const engineInfo = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('range') }),
+  z.object({
+    mode: z.literal('linear'),
+    fails: count,
+    lastOutcome: z.enum(LINEAR_OUTCOMES).nullable(),
+  }),
+  z.object({
+    mode: z.literal('wave'),
+    cycle: count,
+    week: count,
+    weeksCount: count,
+    deload: z.boolean(),
+    invalidWeeks: z.boolean(),
+  }),
+  z.object({ mode: z.literal('free') }),
+]) satisfies z.ZodType<EngineInfo>;
+
+export const entryRow = z.object({
+  id,
+  sessionId: id,
+  slotUid: id.nullable(),
+  exerciseId,
+  replacesSlotUid: id.nullable(),
+  exerciseName: z.string().min(1),
+  mode: z.enum(PROGRESSION_MODES),
+  restSeconds,
+  note: z.string(),
+  unit: z.enum(MEASURE_UNITS),
+  increment,
+  engineInfo,
+  position,
+}) satisfies z.ZodType<typeof schema.entries.$inferSelect>;
+
+export const setLogRow = z.object({
+  id,
+  entryId: id,
+  position,
+  type: z.enum(SET_TYPES),
+  targetKg: kg.nullable(),
+  targetReps: z.string(),
+  kg: kg.nullable(),
+  reps: loggedReps.nullable(),
+  rir: rir.nullable(),
+  done: z.boolean(),
+  failed: z.boolean(),
+  isPr: z.boolean(),
+  completedAt: localDateTime.nullable(),
+  videoUri: z.string().nullable(),
+}) satisfies z.ZodType<typeof schema.setLogs.$inferSelect>;
+
+export const adjustmentLogRow = z.object({
+  id,
+  slotUid: id,
+  sessionId: id,
+  date: localDateTime,
+  rule: z.enum(ADJUSTMENT_RULES),
+  offsetBefore: kg,
+  offsetAfter: kg,
+  accepted: z.boolean(),
+}) satisfies z.ZodType<typeof schema.adjustmentLogs.$inferSelect>;
 
 export const appMetaRow = z.object({
   key: id,
