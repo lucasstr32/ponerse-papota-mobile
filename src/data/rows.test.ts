@@ -253,17 +253,32 @@ describe('round trip through the database', () => {
   });
 
   it('goals', async () => {
-    const arb = record({
-      id: idArb,
-      exerciseId: constant('ex1'),
-      type: constantFrom(...GOAL_TYPES),
-      kg: cents(1, 100000),
-      reps: integer({ min: 1, max: 999 }),
+    const rest = {
       bodyweightMultiple: nullable(integer({ min: 1, max: 500 }).map((n) => n / 100)),
       deadline: nullable(isoArb),
       achievedAt: nullable(isoArb),
       createdAt: isoArb,
-    });
+    };
+    const arb = constantFrom(...GOAL_TYPES).chain(
+      (type): Arbitrary<typeof schema.goals.$inferSelect> =>
+        type === 'strength'
+          ? record({
+              id: idArb,
+              exerciseId: constantFrom('ex1', 'ex2'),
+              type: constant(type),
+              kg: cents(1, 100000),
+              reps: integer({ min: 1, max: 999 }),
+              ...rest,
+            })
+          : record({
+              id: idArb,
+              exerciseId: nullable(constantFrom('ex1', 'ex2')),
+              type: constant(type),
+              kg: nullable(cents(-20000, 100000)),
+              reps: nullable(integer({ min: 1, max: 999 })),
+              ...rest,
+            }),
+    );
     await assert(
       asyncProperty(arb, async (row) => {
         reset();
@@ -272,6 +287,26 @@ describe('round trip through the database', () => {
       }),
     );
   });
+
+  it.each(GOAL_TYPES.filter((type) => type !== 'strength'))(
+    'a %s goal with everything optional left null',
+    (type) => {
+      reset();
+      const row = {
+        id: 'g1',
+        exerciseId: null,
+        type,
+        kg: null,
+        reps: null,
+        bodyweightMultiple: null,
+        deadline: null,
+        achievedAt: null,
+        createdAt: NOW,
+      };
+      testDb.db.insert(schema.goals).values(row).run();
+      expect(goalRow.parse(testDb.db.select().from(schema.goals).get())).toEqual(row);
+    },
+  );
 
   it('app_meta', async () => {
     const arb = record({ key: idArb, value: text });
