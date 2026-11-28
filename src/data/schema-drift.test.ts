@@ -163,7 +163,7 @@ describe('table recreation', () => {
         await applyMigrations(db, recreationBundle(statements));
         sqlite.run('PRAGMA foreign_keys = ON');
 
-        expect(count(sqlite, '__drizzle_migrations')).toBe(2);
+        expect(count(sqlite, '__drizzle_migrations')).toBe(migrations.journal.entries.length + 1);
         const recreated = sqlite.exec(
           `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '${table}'`,
         )[0]?.values[0]?.[0];

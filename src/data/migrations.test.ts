@@ -10,13 +10,17 @@ import {
 } from '@/data/test-db.fixtures';
 
 const TABLES = {
+  adjustment_logs: schema.adjustmentLogs,
   alternatives: schema.alternatives,
   app_meta: schema.appMeta,
   blocks: schema.blocks,
   days: schema.days,
+  entries: schema.entries,
   exercises: schema.exercises,
   goals: schema.goals,
   programs: schema.programs,
+  sessions: schema.sessions,
+  set_logs: schema.setLogs,
   slots: schema.slots,
 };
 
@@ -59,6 +63,11 @@ describe('defaults', () => {
     expect(defaultOf('slots', 'offset_kg')).toBe('0');
     expect(defaultOf('slots', 'weeks')).toBe("''");
     expect(defaultOf('blocks', 'weeks')).toBe('4');
+    expect(defaultOf('sessions', 'finished')).toBe('0');
+    expect(defaultOf('sessions', 'note')).toBe("''");
+    expect(defaultOf('set_logs', 'done')).toBe('0');
+    expect(defaultOf('set_logs', 'failed')).toBe('0');
+    expect(defaultOf('set_logs', 'is_pr')).toBe('0');
   });
 });
 
@@ -71,11 +80,15 @@ describe('foreign keys', () => {
     );
     expect(actual.sort()).toEqual(
       [
+        'adjustment_logs.session_id -> sessions CASCADE',
         'alternatives.alternative_id -> exercises CASCADE',
         'alternatives.exercise_id -> exercises CASCADE',
         'blocks.program_id -> programs CASCADE',
         'days.program_id -> programs CASCADE',
+        'entries.exercise_id -> exercises RESTRICT',
+        'entries.session_id -> sessions CASCADE',
         'goals.exercise_id -> exercises RESTRICT',
+        'set_logs.entry_id -> entries CASCADE',
         'slots.day_id -> days CASCADE',
         'slots.exercise_id -> exercises RESTRICT',
       ].sort(),
@@ -87,6 +100,20 @@ it('does nothing when migrated twice', async () => {
   await applyMigrations(testDb.db);
   const applied = rows('SELECT count(*) FROM __drizzle_migrations')[0]?.[0];
   expect(applied).toBe(migrations.journal.entries.length);
+});
+
+describe('the session log migration', () => {
+  it('only creates tables and indexes, so it recreates nothing', () => {
+    const bundle = migrations.migrations as Record<string, string>;
+    const statements = (bundle['m0001'] ?? '')
+      .split('--> statement-breakpoint')
+      .map((statement) => statement.trim())
+      .filter((statement) => statement !== '');
+    expect(statements.length).toBeGreaterThan(0);
+    for (const statement of statements) {
+      expect(statement).toMatch(/^CREATE (TABLE|(UNIQUE )?INDEX) /);
+    }
+  });
 });
 
 describe('bundle and disk', () => {
