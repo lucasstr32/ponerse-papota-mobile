@@ -312,6 +312,37 @@ describe('rejections', () => {
     );
   });
 
+  it('rejects an empty RIR label and accepts open ones', () => {
+    const slot = {
+      uid: 's',
+      dayId: 'd',
+      exerciseId: 'sq',
+      position: 0,
+      mode: 'range' as const,
+      sets: 3,
+      repMin: 8,
+      repMax: 12,
+      kg: null,
+      increment: null,
+      warmup: 'none' as const,
+      restSeconds: 90,
+      supersetGroup: null,
+      rirTarget: null,
+      note: '',
+      weeks: '',
+      offsetKg: 0,
+      resetAt: null,
+      autoDeload: true,
+    };
+    const withRir = (rirByWeek: string[]) => blockRow.safeParse({ ...block, rirByWeek }).success;
+    expect(withRir(['3', '', '1', '5'])).toBe(false);
+    expect(withRir(['1–2', 'control', '1', '5'])).toBe(true);
+    expect(slotRow.safeParse({ ...slot, rirTarget: '' }).success).toBe(false);
+    expect(slotRow.safeParse({ ...slot, rirTarget: '1–2' }).success).toBe(true);
+    expect(slotRow.safeParse({ ...slot, rirTarget: 'control' }).success).toBe(true);
+    expect(slotRow.safeParse({ ...slot, rirTarget: null }).success).toBe(true);
+  });
+
   it('rejects a deloadWeek outside [0, weeks - 1]', () => {
     assert(
       property(integer({ min: 1, max: 12 }), integer({ min: -3, max: 15 }), (weeks, deloadWeek) => {

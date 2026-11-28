@@ -144,6 +144,14 @@ it('throws on an invalid row', () => {
       ),
     ),
   ).toThrow();
+  expect(() =>
+    toBlockConfig(
+      blockValues(
+        { weeks: 4, deloadWeek: 3, rirByWeek: ['3', '', '1', '5'] },
+        { id: 'b', programId: 'p', name: 'b', startAt: NOW, endAt: null, refOneRm: {} },
+      ),
+    ),
+  ).toThrow();
 });
 
 it('gives the deload week of the example block from the stored row', () => {

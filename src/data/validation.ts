@@ -34,7 +34,9 @@ export const sets = boundedInt(1, 20);
 export const reps = boundedInt(1, 999);
 export const weeks = boundedInt(1, 12);
 export const restSeconds = boundedInt(0, 900);
-export const rir = boundedInt(0, 5);
+
+/** An open label such as `'2'`, `'1–2'` or `'control'`: only the empty string is rejected. */
+export const rirLabel = z.string().min(1);
 
 /** One-rep max by exercise id, in kg. */
 export const refOneRm = z.record(exerciseId, z.number().finite().positive());
