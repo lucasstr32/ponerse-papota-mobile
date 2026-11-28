@@ -27,7 +27,7 @@ export interface BlockWeekResult {
   /**
    * True once the last week is done (every day of it, or a day done again in it); it stays
    * true for anything saved in that week afterwards, a repeat included. `week` stays on the
-   * last one.
+   * last one, and for a saved week past the end.
    */
   blockComplete: boolean;
   /** The week to repeat after a long pause, or null when no repeat is on offer. */
@@ -84,17 +84,13 @@ export function blockWeekFor(input: BlockWeekInput): BlockWeekResult {
   const last = done[done.length - 1];
   if (last === undefined) return { week: 0, blockComplete: false, repeatWeek: null };
 
-  const { week } = last;
   const lastWeek = Math.max(0, weeksCount - 1);
-  const run = lastRun(done, week);
+  const run = lastRun(done, last.week);
   const advances = run.days.has(dayId) || dayIds.every((id) => run.days.has(id));
-  if (week >= lastWeek && (advances || run.restarted)) {
-    const repeatWeek =
-      advances && daysBetween(last.session.date, date) > PAUSE_DAYS ? lastWeek : null;
-    return { week: lastWeek, blockComplete: true, repeatWeek };
-  }
-  if (!advances) return { week, blockComplete: false, repeatWeek: null };
-
-  const repeatWeek = daysBetween(last.session.date, date) > PAUSE_DAYS ? week : null;
-  return { week: week + 1, blockComplete: false, repeatWeek };
+  const week = Math.min(last.week, lastWeek);
+  const repeatWeek = advances && daysBetween(last.session.date, date) > PAUSE_DAYS ? week : null;
+  // Once the last week is done the block stays complete, whatever is saved in it afterwards.
+  const complete = last.week > lastWeek || (last.week === lastWeek && (advances || run.restarted));
+  if (complete) return { week: lastWeek, blockComplete: true, repeatWeek };
+  return { week: advances ? week + 1 : week, blockComplete: false, repeatWeek };
 }

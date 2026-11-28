@@ -140,6 +140,20 @@ describe('blockWeekFor', () => {
     });
   });
 
+  it('keeps a saved week past the end of the block on the last week', () => {
+    const sessions = [done('a', 1, 'mon', 5)];
+    expect(blockWeekFor(input(sessions, 'tue', 2))).toEqual({
+      week: 3,
+      blockComplete: true,
+      repeatWeek: null,
+    });
+    expect(blockWeekFor(input(sessions, 'mon', 20))).toEqual({
+      week: 3,
+      blockComplete: true,
+      repeatWeek: 3,
+    });
+  });
+
   it('offers a repeat that is kept as the last week of a complete block', () => {
     const sessions = DAYS.map((d, i) => done(`s${i}`, i + 1, d, 3));
     expect(blockWeekFor(input(sessions, 'mon', 40)).repeatWeek).toBe(3);
