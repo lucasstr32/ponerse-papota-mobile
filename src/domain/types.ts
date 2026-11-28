@@ -51,9 +51,21 @@ export interface EntryRecord {
   sets: SetRecord[];
 }
 
+/** Block week a session was started in; `deload` comes from its block (data layer). */
+export interface SessionBlockWeek {
+  /** Zero-based week of the block. */
+  week: number;
+  deload: boolean;
+}
+
 export interface SessionRecord {
   id: string;
   createdAt: string;
+  /** ISO 8601 date and time with local time and zone. */
+  date: string;
+  dayId: string;
+  /** `null` when the session was started outside a block. */
+  blockWeek: SessionBlockWeek | null;
   entries: EntryRecord[];
 }
 

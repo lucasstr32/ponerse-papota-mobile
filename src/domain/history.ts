@@ -19,6 +19,19 @@ function time(iso: string): number {
   return Date.parse(iso);
 }
 
+/**
+ * Orders sessions by `date`, then by `createdAt`, then by `id`. Gives 0 only for equal ids.
+ * Precondition: `date` and `createdAt` are valid dates (the data layer validates them).
+ */
+export function compareByDate(a: SessionRecord, b: SessionRecord): number {
+  const byDate = time(a.date) - time(b.date);
+  if (byDate !== 0) return byDate;
+  const byCreation = time(a.createdAt) - time(b.createdAt);
+  if (byCreation !== 0) return byCreation;
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
+}
+
 export interface ExerciseSet {
   sessionId: string;
   createdAt: string;
