@@ -28,6 +28,8 @@ export interface SlotConfig {
   kg: number | null;
   increment: number | null;
   warmup: WarmupLevel;
+  /** Cuts double and linear progression to two sets in the deload week of the block. */
+  autoDeload: boolean;
   weeks: string;
   offsetKg: number;
   resetAt: string | null;

@@ -205,6 +205,19 @@ describe('slotTimeline', () => {
   });
 });
 
+describe('slotTimeline deload flag', () => {
+  it('is set only for sessions started in a deload week', () => {
+    const slot = makeSlot();
+    const at = (day: number) => `2026-01-0${day}T10:00:00.000Z`;
+    const sessions = [
+      { ...sessionWith('a', at(1), 40, [10]), blockWeek: { week: 3, deload: true } },
+      { ...sessionWith('b', at(2), 40, [10]), blockWeek: { week: 1, deload: false } },
+      sessionWith('c', at(3), 40, [10]),
+    ];
+    expect(slotTimeline(sessions, slot).map((item) => item.deload)).toEqual([true, false, false]);
+  });
+});
+
 describe('exerciseSets', () => {
   const squat = (reps: number, extra: Partial<SetRecord> = {}): SetRecord =>
     makeSet({ kg: 100, reps, ...extra });

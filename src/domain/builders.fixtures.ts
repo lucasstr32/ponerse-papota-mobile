@@ -43,6 +43,7 @@ export function makeSlot(overrides: Partial<SlotConfig> = {}): SlotConfig {
     kg: 40,
     increment: null,
     warmup: 'none',
+    autoDeload: true,
     weeks: '',
     offsetKg: 0,
     resetAt: null,

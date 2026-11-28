@@ -27,6 +27,7 @@ function timelineOf(count: number): SlotHistoryItem[] {
     sessionId: `s${i}`,
     createdAt: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
     entry: makeEntry(),
+    deload: false,
   }));
 }
 
@@ -573,6 +574,7 @@ describe('proposeAdjustment', () => {
               sessionId: s.id,
               createdAt: s.createdAt,
               entry: s.entries[0] ?? makeEntry(),
+              deload: false,
             }));
             const n = waveIndex(shifted.uid, timeline, []);
             const planned = planWave({ ...shifted, offsetKg: 0 }, exercise, n, { deload: false });

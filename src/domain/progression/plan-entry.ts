@@ -13,7 +13,7 @@ import type {
 } from '../types';
 import { warmupSets } from '../warmup';
 import { planLinear } from './linear';
-import { planRange, uniformSets } from './range';
+import { heaviest, planRange, uniformSets } from './range';
 import type { Plan } from './range';
 import { planWave } from './wave';
 
@@ -46,17 +46,62 @@ function acceptedBump(adjustments: readonly AdjustmentLog[], slotUid: string, id
   return log === undefined ? 0 : snapKg(log.offsetAfter - log.offsetBefore);
 }
 
+/** Deload sets cut by the automatic deload: at most this many. */
+const DELOAD_SETS = 2;
+
+/**
+ * Timeline double and linear progression see. With the automatic deload, deload sessions
+ * are left out so they neither raise nor lower the weight.
+ */
+function commonTimeline(
+  slot: SlotConfig,
+  timeline: readonly SlotHistoryItem[],
+): readonly SlotHistoryItem[] {
+  return slot.autoDeload ? timeline.filter((item) => !item.deload) : timeline;
+}
+
+/**
+ * In a deload week with the automatic deload, replaces the plan's sets by at most two with
+ * the heaviest weight of the last common session (the slot weight without history). The
+ * progression info stays that of the common plan.
+ */
+function cutForDeload(
+  plan: Plan,
+  slot: SlotConfig,
+  common: readonly SlotHistoryItem[],
+  deload: boolean,
+): Plan {
+  if (!slot.autoDeload || !deload) return plan;
+  const last = common[common.length - 1];
+  const kg = (last === undefined ? null : heaviest(last.entry)) ?? slot.kg;
+  const reps = formatRepTarget(slot.repMin, slot.repMax);
+  return { sets: uniformSets(Math.min(DELOAD_SETS, slot.sets), kg, reps), info: plan.info };
+}
+
 function planByMode(
   { slot, exercise, deload, adjustments }: PlanEntryInput,
   timeline: readonly SlotHistoryItem[],
 ): Plan {
-  const history = timeline.map((item) => item.entry);
   switch (slot.mode) {
-    case 'range':
-      return planRange(slot, exercise, history);
+    case 'range': {
+      const common = commonTimeline(slot, timeline);
+      const plan = planRange(
+        slot,
+        exercise,
+        common.map((item) => item.entry),
+      );
+      return cutForDeload(plan, slot, common, deload);
+    }
     case 'linear': {
-      const bumps = timeline.map((item) => acceptedBump(adjustments, slot.uid, item.sessionId));
-      return planLinear(slot, exercise, history, bumps);
+      const common = commonTimeline(slot, timeline);
+      const bumps = common.map((item) => acceptedBump(adjustments, slot.uid, item.sessionId));
+      const plan = planLinear(
+        slot,
+        exercise,
+        common.map((item) => item.entry),
+        bumps,
+      );
+      return cutForDeload(plan, slot, common, deload);
     }
     case 'wave': {
       const n = waveIndex(slot.uid, timeline, adjustments);
@@ -80,20 +125,21 @@ export function planEntry(input: PlanEntryInput): Plan {
 /**
  * Target work sets for the session after the current one, if the current one ends with
  * `entry`. The entry is always added to the slot history, even without work, so a wave
- * moves on to the next week. The next session is planned as a regular one (no deload: its
- * block week is not known here), without warm-ups. Adjustment proposals are not applied;
+ * moves on to the next week. The next session is planned as a regular one unless
+ * `nextDeload` says its block week is a deload week; the entry in progress is a deload
+ * session when `deload` is set. No warm-ups. Adjustment proposals are not applied;
  * accepted logs, including those of the current session, are. For double and linear
  * progression it is only meaningful once `entry` is complete: an unfinished entry is
  * planned as if the session ended there.
  */
 export function planAfter(
-  input: PlanEntryInput & { current: { id: string; createdAt: string } },
+  input: PlanEntryInput & { current: { id: string; createdAt: string }; nextDeload?: boolean },
   entry: EntryRecord,
 ): Plan {
-  const { slot, sessions, current } = input;
+  const { slot, sessions, current, deload, nextDeload } = input;
   const timeline: SlotHistoryItem[] = [
     ...slotTimeline(sessions, slot, current),
-    { sessionId: current.id, createdAt: current.createdAt, entry },
+    { sessionId: current.id, createdAt: current.createdAt, entry, deload },
   ];
-  return planByMode({ ...input, deload: false }, timeline);
+  return planByMode({ ...input, deload: nextDeload ?? false }, timeline);
 }

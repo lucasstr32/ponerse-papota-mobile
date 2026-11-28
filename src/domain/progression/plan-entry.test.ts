@@ -1,14 +1,16 @@
-import { assert, integer, property } from 'fast-check';
+import { array, assert, boolean, constantFrom, integer, property, tuple } from 'fast-check';
 
 import {
   makeAdjustment,
   makeEntry,
   makeExercise,
+  makeSession,
   makeSet,
   makeSlot,
   sessionWith,
   workSetsOf,
 } from '../builders.fixtures';
+import type { SessionRecord, SlotConfig } from '../types';
 import { planAfter, planEntry } from './plan-entry';
 import { planWave } from './wave';
 
@@ -330,6 +332,160 @@ describe('planAfter', () => {
         const plan = planAfter({ ...after, slot, sessions: history }, makeEntry());
         expect(plan.info).toEqual(planWave(slot, exercise, done + 1, { deload: false }).info);
       }),
+    );
+  });
+});
+
+describe('automatic deload', () => {
+  const day = (i: number) => `2026-01-${String(i + 1).padStart(2, '0')}T10:00:00.000Z`;
+  const deloadWeek = { week: 3, deload: true } as const;
+  const rangeSession = (id: string, i: number, kg: number, reps: number[], deload = false) => ({
+    ...sessionWith(id, day(i), kg, reps),
+    blockWeek: deload ? deloadWeek : null,
+  });
+  const linearSession = (id: string, i: number, kg: number, reps: number, deload = false) => ({
+    ...makeSession({ id, createdAt: day(i), blockWeek: deload ? deloadWeek : null }),
+    entries: [
+      makeEntry({
+        sets: [1, 2, 3].map(() => makeSet({ targetKg: kg, targetReps: '5', kg, reps })),
+      }),
+    ],
+  });
+  const range = makeSlot({ mode: 'range' });
+  const linear = makeSlot({ mode: 'linear', repMin: 5, repMax: 5, kg: 65 });
+  const plan = (slot: SlotConfig, history: SessionRecord[], deload: boolean) =>
+    planEntry({ slot, exercise, sessions: history, current, deload, adjustments: [] });
+  const weights = (p: { sets: { targetKg: number | null }[] }) => p.sets.map((s) => s.targetKg);
+
+  it('cuts double progression to two sets at the weight of the last common session', () => {
+    const history = [rangeSession('a', 0, 40, [12, 11, 10])];
+    const p = plan(range, history, true);
+    expect(p.sets).toEqual([
+      { type: 'work', targetKg: 40, targetReps: '10–12' },
+      { type: 'work', targetKg: 40, targetReps: '10–12' },
+    ]);
+    expect(p.info).toEqual({ mode: 'range' });
+  });
+
+  it('does not let the deload session move double progression', () => {
+    const history = [
+      rangeSession('a', 0, 40, [12, 12, 12]),
+      rangeSession('d', 1, 40, [12, 12], true),
+    ];
+    expect(weights(plan(range, history, true))).toEqual([40, 40]);
+    expect(weights(plan(range, history, false))).toEqual([42.5, 42.5, 42.5]);
+  });
+
+  it('cuts linear progression and goes on after the deload with the next raise', () => {
+    const history = [linearSession('a', 0, 60, 5)];
+    const p = plan(linear, history, true);
+    expect(p.sets).toEqual([
+      { type: 'work', targetKg: 60, targetReps: '5' },
+      { type: 'work', targetKg: 60, targetReps: '5' },
+    ]);
+    const after = [...history, linearSession('d', 1, 60, 5, true)];
+    expect(weights(plan(linear, after, false))).toEqual([62.5, 62.5, 62.5]);
+  });
+
+  it('keeps the linear fail count across a deload session', () => {
+    const history = [
+      linearSession('a', 0, 65, 4),
+      linearSession('d', 1, 65, 5, true),
+      linearSession('b', 2, 65, 4),
+    ];
+    const p = plan(linear, history, false);
+    expect(p.info).toEqual({ mode: 'linear', fails: 0, lastOutcome: 'deload' });
+    expect(weights(p)).toEqual([57.5, 57.5, 57.5]);
+  });
+
+  it('counts the deload session and keeps all sets with the automatic deload off', () => {
+    const off = makeSlot({ mode: 'range', autoDeload: false });
+    const history = [rangeSession('a', 0, 42.5, [12, 12, 12], true)];
+    expect(weights(plan(off, history, true))).toEqual([45, 45, 45]);
+  });
+
+  it('keeps one set for a one-set slot and uses the slot weight without history', () => {
+    expect(plan(makeSlot({ mode: 'range', sets: 1 }), [], true).sets).toHaveLength(1);
+    expect(weights(plan(range, [], true))).toEqual([40, 40]);
+    expect(weights(plan(makeSlot({ mode: 'range', kg: null }), [], true))).toEqual([null, null]);
+  });
+
+  it('takes the warm-ups from the weight of the deload sets', () => {
+    const slot = makeSlot({ mode: 'range', warmup: 'one' });
+    const p = plan(slot, [rangeSession('a', 0, 100, [12, 12, 11])], true);
+    expect(p.sets.map((s) => [s.type, s.targetKg])).toEqual([
+      ['warmup', 60],
+      ['work', 100],
+      ['work', 100],
+    ]);
+  });
+
+  it('leaves the wave and free modes as they are', () => {
+    const off = (slot: SlotConfig): SlotConfig => ({ ...slot, autoDeload: false });
+    const wave = makeSlot({ mode: 'wave', weeks: '3x5@60\n3x5@65' });
+    const free = makeSlot({ mode: 'free' });
+    for (const slot of [wave, free]) {
+      expect(plan(slot, [], true)).toEqual(plan(off(slot), [], true));
+    }
+  });
+
+  it('counts the deload session in the wave cycle', () => {
+    const wave = makeSlot({ mode: 'wave', weeks: '3x5@60\n3x5@65\n3x5@70' });
+    const history = [rangeSession('d', 0, 60, [5, 5, 5], true)];
+    expect(plan(wave, history, false).info).toMatchObject({ week: 1 });
+  });
+
+  it('plans the line of a deload week next in a cycle, and the deload next for the others', () => {
+    const after = { exercise, current, deload: false, adjustments: [], nextDeload: true };
+    const wave = makeSlot({ mode: 'wave', weeks: '3x5@60\n3x5@65\n1xmáx@70' });
+    const next = planAfter({ ...after, slot: wave, sessions: [] }, makeEntry());
+    expect(next.info).toMatchObject({ week: 2, deload: true });
+    expect(next.sets.map((s) => s.type)).toEqual(['control']);
+
+    const entry = makeEntry({ sets: workSetsOf(40, [12, 12, 12]) });
+    const range2 = planAfter({ ...after, slot: range, sessions: [] }, entry);
+    expect(weights(range2)).toEqual([40, 40]);
+    const regular = planAfter({ ...after, nextDeload: false, slot: range, sessions: [] }, entry);
+    expect(weights(regular)).toEqual([42.5, 42.5, 42.5]);
+  });
+
+  it('treats the live entry of a deload session as transparent', () => {
+    const history = [rangeSession('a', 0, 40, [12, 12, 12])];
+    const live = makeEntry({ sets: workSetsOf(60, [12, 12, 12]) });
+    const after = { exercise, current, adjustments: [], slot: range, sessions: history };
+    expect(weights(planAfter({ ...after, deload: true }, live))).toEqual([42.5, 42.5, 42.5]);
+    expect(weights(planAfter({ ...after, deload: false }, live))).toEqual([62.5, 62.5, 62.5]);
+  });
+
+  it('does not change a regular week when deload sessions are mixed in', () => {
+    const itemArb = tuple(boolean(), integer({ min: 8, max: 12 }), integer({ min: 20, max: 60 }));
+    assert(
+      property(array(itemArb, { maxLength: 8 }), constantFrom(range, linear), (items, slot) => {
+        const all = items.map(([isDeload, reps, kg], i) =>
+          slot.mode === 'range'
+            ? rangeSession(`s${i}`, i, kg, [reps, reps, reps], isDeload)
+            : linearSession(`s${i}`, i, kg, reps, isDeload),
+        );
+        const common = all.filter((s) => s.blockWeek === null);
+        expect(plan(slot, all, false)).toEqual(plan(slot, common, false));
+      }),
+    );
+  });
+
+  it('plans at most two sets with a single weight in a deload week', () => {
+    assert(
+      property(
+        integer({ min: 1, max: 6 }),
+        integer({ min: 20, max: 100 }),
+        constantFrom<'range' | 'linear'>('range', 'linear'),
+        (sets, kg, mode) => {
+          const slot = makeSlot({ mode, sets, repMin: 5, repMax: 5 });
+          const history = [rangeSession('a', 0, kg, [5, 4, 5])];
+          const p = plan(slot, history, true);
+          expect(p.sets).toHaveLength(Math.min(2, sets));
+          expect(new Set(weights(p)).size).toBe(1);
+        },
+      ),
     );
   });
 });

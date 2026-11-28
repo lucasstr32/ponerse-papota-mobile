@@ -67,6 +67,8 @@ export interface SlotHistoryItem {
   sessionId: string;
   createdAt: string;
   entry: EntryRecord;
+  /** True when the session was started in a deload week of its block. */
+  deload: boolean;
 }
 
 /**
@@ -91,7 +93,12 @@ export function slotTimeline(
       (e) => e.slotUid === slot.uid && e.replacesSlotUid === null && hasWork(e),
     );
     if (entry !== undefined)
-      history.push({ sessionId: session.id, createdAt: session.createdAt, entry });
+      history.push({
+        sessionId: session.id,
+        createdAt: session.createdAt,
+        entry,
+        deload: session.blockWeek?.deload === true,
+      });
   }
   return history;
 }
