@@ -186,7 +186,7 @@ describe('blockWeekFor', () => {
     const early = daySession('x', at(1), 'mon', { week: 0, deload: false });
     const late = daySession('y', at(2), 'mon', { week: 1, deload: false });
     expect(blockWeekFor(input([late, early], 'tue', 3)).week).toBe(1);
-    const sameDay = { ...late, date: early.date, createdAt: at(5) };
+    const sameDay = { ...late, id: 'a', date: early.date, createdAt: at(5) };
     expect(blockWeekFor(input([sameDay, early], 'tue', 3)).week).toBe(1);
   });
 
@@ -229,12 +229,21 @@ describe('blockWeekFor', () => {
   it('does not depend on the order of the sessions', () => {
     assert(
       property(
-        array(tuple(integer({ min: 0, max: 2 }), integer({ min: 0, max: 3 })), { maxLength: 8 }),
+        array(
+          tuple(
+            integer({ min: 0, max: 4 }),
+            integer({ min: 0, max: 3 }),
+            integer({ min: 1, max: 4 }),
+            integer({ min: 1, max: 3 }),
+          ),
+          { maxLength: 8 },
+        ),
         integer({ min: 0, max: 3 }),
         (picks, next) => {
-          const sessions = picks.map(([week, day], i) =>
-            done(`s${i}`, i + 1, DAYS[day] ?? 'x', week),
-          );
+          const sessions = picks.map(([week, day, date, created], i) => ({
+            ...done(`s${i}`, date, DAYS[day] ?? 'x', week),
+            createdAt: at(created),
+          }));
           const dayId = DAYS[next] ?? 'x';
           expect(blockWeekFor(input([...sessions].reverse(), dayId, 30))).toEqual(
             blockWeekFor(input(sessions, dayId, 30)),

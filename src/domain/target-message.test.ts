@@ -430,7 +430,7 @@ describe('targetMessage linear', () => {
 });
 
 describe('targetMessage deload week', () => {
-  const history = [sessionWith('a', day(0), 40, [12, 11, 10])];
+  const history = [sessionWith('a', day(0), 45, [12, 11, 10])];
   const planned = (reps: number) =>
     makeEntry({
       sets: [1, 2, 3].map(() => makeSet({ targetKg: 60, targetReps: '5', kg: 60, reps })),
@@ -438,7 +438,7 @@ describe('targetMessage deload week', () => {
 
   it('tells double progression to do two sets at the last weight', () => {
     const message = targetMessage(input({ sessions: history, deload: true }));
-    expect(message).toEqual({ mode: 'deloadWeek', sets: 2, reps: '10–12', kg: 40 });
+    expect(message).toEqual({ mode: 'deloadWeek', sets: 2, reps: '10–12', kg: 45 });
   });
 
   it('tells linear progression the same with its reps', () => {

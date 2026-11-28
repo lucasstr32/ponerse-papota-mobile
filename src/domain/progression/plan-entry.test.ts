@@ -358,11 +358,11 @@ describe('automatic deload', () => {
   const weights = (p: { sets: { targetKg: number | null }[] }) => p.sets.map((s) => s.targetKg);
 
   it('cuts double progression to two sets at the weight of the last common session', () => {
-    const history = [rangeSession('a', 0, 40, [12, 11, 10])];
+    const history = [rangeSession('a', 0, 45, [12, 11, 10])];
     const p = plan(range, history, true);
     expect(p.sets).toEqual([
-      { type: 'work', targetKg: 40, targetReps: '10–12' },
-      { type: 'work', targetKg: 40, targetReps: '10–12' },
+      { type: 'work', targetKg: 45, targetReps: '10–12' },
+      { type: 'work', targetKg: 45, targetReps: '10–12' },
     ]);
     expect(p.info).toEqual({ mode: 'range' });
   });
@@ -383,7 +383,18 @@ describe('automatic deload', () => {
       { type: 'work', targetKg: 60, targetReps: '5' },
       { type: 'work', targetKg: 60, targetReps: '5' },
     ]);
-    const after = [...history, linearSession('d', 1, 60, 5, true)];
+    const after = [...history, linearSession('d', 1, 50, 5, true)];
+    expect(weights(plan(linear, after, false))).toEqual([62.5, 62.5, 62.5]);
+  });
+
+  it('uses the failed weight in a deload week after two fails, then deloads', () => {
+    const history = [linearSession('a', 0, 70, 4), linearSession('b', 1, 70, 4)];
+    const p = plan(linear, history, true);
+    expect(p.sets).toEqual([
+      { type: 'work', targetKg: 70, targetReps: '5' },
+      { type: 'work', targetKg: 70, targetReps: '5' },
+    ]);
+    const after = [...history, linearSession('d', 2, 70, 5, true)];
     expect(weights(plan(linear, after, false))).toEqual([62.5, 62.5, 62.5]);
   });
 
@@ -458,7 +469,7 @@ describe('automatic deload', () => {
   });
 
   it('does not change a regular week when deload sessions are mixed in', () => {
-    const itemArb = tuple(boolean(), integer({ min: 8, max: 12 }), integer({ min: 20, max: 60 }));
+    const itemArb = tuple(boolean(), integer({ min: 3, max: 12 }), integer({ min: 20, max: 60 }));
     assert(
       property(array(itemArb, { maxLength: 8 }), constantFrom(range, linear), (items, slot) => {
         const all = items.map(([isDeload, reps, kg], i) =>
