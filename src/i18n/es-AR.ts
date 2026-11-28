@@ -5,6 +5,10 @@ export const esAR = {
   },
   targetMessage: {
     free: 'Sin progresión automática',
+    deloadWeek: {
+      goal: 'Descarga: {sets} × {reps} con {kg} kg',
+      goalNoKg: 'Descarga: {sets} × {reps}',
+    },
     range: {
       goal: 'Meta: {sets} × {reps} con {kg} kg',
       goalNoKg: 'Meta: {sets} × {reps}',

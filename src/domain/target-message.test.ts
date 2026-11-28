@@ -4,6 +4,7 @@ import {
   makeAdjustment,
   makeEntry,
   makeExercise,
+  makeSession,
   makeSet,
   makeSlot,
   sessionWith,
@@ -425,6 +426,79 @@ describe('targetMessage linear', () => {
         expect(message).toEqual({ mode: 'linear', kind, kg: kgOf[kind] });
       }),
     );
+  });
+});
+
+describe('targetMessage deload week', () => {
+  const history = [sessionWith('a', day(0), 40, [12, 11, 10])];
+  const planned = (reps: number) =>
+    makeEntry({
+      sets: [1, 2, 3].map(() => makeSet({ targetKg: 60, targetReps: '5', kg: 60, reps })),
+    });
+
+  it('tells double progression to do two sets at the last weight', () => {
+    const message = targetMessage(input({ sessions: history, deload: true }));
+    expect(message).toEqual({ mode: 'deloadWeek', sets: 2, reps: '10–12', kg: 40 });
+  });
+
+  it('tells linear progression the same with its reps', () => {
+    const slot = makeSlot({ mode: 'linear', repMin: 5, repMax: 5, kg: 60 });
+    const sessions = [{ ...makeSession({ id: 'a', createdAt: day(0) }), entries: [planned(5)] }];
+    const message = targetMessage(input({ slot, sessions, deload: true }));
+    expect(message).toEqual({ mode: 'deloadWeek', sets: 2, reps: '5', kg: 60 });
+  });
+
+  it('gives no weight when the slot has none and there is no history', () => {
+    const slot = makeSlot({ mode: 'range', kg: null });
+    expect(targetMessage(input({ slot, deload: true }))).toEqual({
+      mode: 'deloadWeek',
+      sets: 2,
+      reps: '10–12',
+      kg: null,
+    });
+  });
+
+  it('keeps the regular message without the automatic deload', () => {
+    const slot = makeSlot({ mode: 'range', autoDeload: false });
+    expect(targetMessage(input({ slot, sessions: history, deload: true })).mode).toBe('range');
+    const linear = makeSlot({ mode: 'linear', autoDeload: false });
+    expect(targetMessage(input({ slot: linear, deload: true })).mode).toBe('linear');
+  });
+
+  it('does not change the cycle in a deload week', () => {
+    const slot = makeSlot({ mode: 'wave', weeks: '3x5@60\n3x5@65\n1xmáx@70' });
+    expect(targetMessage(input({ slot, deload: true })).mode).toBe('wave');
+  });
+
+  describe('next session', () => {
+    const slot = makeSlot({ mode: 'wave', weeks: '3x5@60\n3x5@65\n1xmáx@70' });
+
+    it('shows the last line of the cycle when the next week is a deload week', () => {
+      const message = targetMessage(input({ slot, nextDeload: true }));
+      expect(message).toMatchObject({
+        mode: 'wave',
+        next: { cycle: 0, week: 2, segments: [{ sets: 1, reps: 'máx', kg: 70 }] },
+      });
+    });
+
+    it('is unchanged without nextDeload', () => {
+      const plain = targetMessage(input({ slot }));
+      expect(plain).toMatchObject({ next: { week: 1 } });
+      expect(targetMessage(input({ slot, nextDeload: false }))).toEqual(plain);
+    });
+
+    it('does not change double progression, which keeps its raise', () => {
+      const entry = entryOf(40, [12, 12, 12]);
+      const message = targetMessage(input({ entry, nextDeload: true }));
+      expect(message).toEqual({ mode: 'range', kind: 'achieved', kg: 42.5, reps: 10 });
+    });
+
+    it('does not change linear progression', () => {
+      const slot2 = makeSlot({ mode: 'linear', repMin: 5, repMax: 5, kg: 60 });
+      const entry = planned(5);
+      const message = targetMessage(input({ slot: slot2, entry, nextDeload: true }));
+      expect(message).toEqual({ mode: 'linear', kind: 'achieved', kg: 62.5 });
+    });
   });
 });
 
