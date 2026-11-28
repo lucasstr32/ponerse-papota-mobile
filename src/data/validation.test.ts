@@ -1,7 +1,16 @@
 import { assert, integer, property, stringMatching, uniqueArray } from 'fast-check';
 
 import { ENUMS_MATCH_DOMAIN } from '@/data/enums';
-import { exerciseId, increment, kg, localDateTime, refOneRm } from '@/data/validation';
+import {
+  exerciseId,
+  increment,
+  kg,
+  localDateTime,
+  loggedReps,
+  refOneRm,
+  rir,
+  srpe,
+} from '@/data/validation';
 
 const idArb = stringMatching(/^[a-z][a-z0-9-]{0,39}$/);
 
@@ -73,6 +82,26 @@ describe('refOneRm', () => {
   });
 });
 
+describe('logged set and session validators', () => {
+  it('accepts an RIR from 0 to 5 and rejects the rest', () => {
+    expect(rir.safeParse(0).success).toBe(true);
+    expect(rir.safeParse(5).success).toBe(true);
+    for (const value of [-1, 6, 2.5]) expect(rir.safeParse(value).success).toBe(false);
+  });
+
+  it('accepts logged reps from 0 to 999 and rejects the rest', () => {
+    expect(loggedReps.safeParse(0).success).toBe(true);
+    expect(loggedReps.safeParse(999).success).toBe(true);
+    for (const value of [-1, 1000]) expect(loggedReps.safeParse(value).success).toBe(false);
+  });
+
+  it('accepts a session effort from 1 to 10 and rejects the rest', () => {
+    expect(srpe.safeParse(1).success).toBe(true);
+    expect(srpe.safeParse(10).success).toBe(true);
+    for (const value of [0, 11]) expect(srpe.safeParse(value).success).toBe(false);
+  });
+});
+
 it('keeps the runtime enums equal to the domain types', () => {
-  expect(ENUMS_MATCH_DOMAIN).toEqual([true, true, true, true, true]);
+  expect(ENUMS_MATCH_DOMAIN).toEqual([true, true, true, true, true, true, true]);
 });
