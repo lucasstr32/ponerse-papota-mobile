@@ -1,8 +1,10 @@
 import { drizzle } from 'drizzle-orm/sql-js';
 import initSqlJs from 'sql.js';
 
+import * as schema from './schema';
+
 export interface TestDatabase {
-  db: ReturnType<typeof drizzle>;
+  db: ReturnType<typeof drizzle<typeof schema>>;
   sqlite: import('sql.js').Database;
   close: () => void;
 }
@@ -25,7 +27,7 @@ export async function createTestDatabase({
   });
   const sqlite = new SQL.Database();
   sqlite.run('PRAGMA foreign_keys = ON;');
-  const db = drizzle(sqlite);
+  const db = drizzle(sqlite, { schema });
   void migrate;
   return { db, sqlite, close: () => sqlite.close() };
 }
