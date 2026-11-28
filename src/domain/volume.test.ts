@@ -61,6 +61,7 @@ describe('muscleVolume', () => {
       secondary: [
         { group: 'biceps', weight: 0.3 },
         { group: 'forearms', weight: 0.1 },
+        { group: 'grip', weight: 0.333 },
       ],
     };
     const rowMuscles = new Map([['row', row]]);
@@ -73,6 +74,7 @@ describe('muscleVolume', () => {
     expect(muscleVolume([one], rowMuscles).get('biceps')).toBe(0.9);
     const many = [1, 2, 3].map((n) => makeSession({ id: `s${n}`, entries: [rowEntry(1)] }));
     expect(muscleVolume(many, rowMuscles).get('forearms')).toBe(0.3);
+    expect(muscleVolume(many, rowMuscles).get('grip')).toBe(1);
   });
 
   it('skips sets that are not effective', () => {
