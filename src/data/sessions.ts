@@ -1,11 +1,31 @@
+import { sql } from 'drizzle-orm';
+
 import { adjustmentLogRow, entryRow, sessionRow, setLogRow } from '@/data/rows';
-import type { adjustmentLogs, entries, sessions, setLogs } from '@/data/schema';
+import { sessions, type adjustmentLogs, type entries, type setLogs } from '@/data/schema';
 import type { AdjustmentLog, EngineInfo, EntryRecord, SessionRecord } from '@/domain/types';
 
 type SessionRow = typeof sessions.$inferSelect;
 type EntryRow = typeof entries.$inferSelect;
 type SetLogRow = typeof setLogs.$inferSelect;
 type AdjustmentLogRow = typeof adjustmentLogs.$inferSelect;
+
+/**
+ * `ORDER BY` terms that sort sessions like the domain's `compareByDate`: by the instant of
+ * `date`, then of `createdAt`, then by `id`.
+ *
+ * Sorting the text columns is not enough. Dates carry a numeric offset, so the text order is
+ * not the time order: `10:00:00.000-03:00` (13:00 UTC) sorts before `12:30:00.000+00:00`
+ * (12:30 UTC) as text, yet it is later. `julianday` reads the offset and gives the instant,
+ * to the millisecond: different instants never tie and the same instant always does, which
+ * is what lets `createdAt` and `id` break the tie as the domain does. It is available in
+ * every SQLite and does not use the JSON functions. Ids compare as bytes here and as UTF-16
+ * in the domain; they agree for ASCII ids.
+ */
+export const sessionOrder = [
+  sql`julianday(${sessions.date})`,
+  sql`julianday(${sessions.createdAt})`,
+  sessions.id,
+];
 
 function byPositionThenId(
   a: { position: number; id: string },

@@ -12,6 +12,7 @@ import {
   record,
   stringMatching,
   tuple,
+  uniqueArray,
   type Arbitrary,
 } from 'fast-check';
 import { ZodError } from 'zod';
@@ -20,6 +21,7 @@ import { ADJUSTMENT_RULES, MEASURE_UNITS, PROGRESSION_MODES, SET_TYPES } from '@
 import * as schema from '@/data/schema';
 import {
   adjustmentLogValues,
+  sessionOrder,
   sessionRows,
   toAdjustmentLog,
   toSessionRecord,
@@ -28,7 +30,7 @@ import {
 } from '@/data/sessions';
 import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 import { formatWithOffset } from '@/data/time';
-import { exerciseSets, slotTimeline } from '@/domain/history';
+import { compareByDate, exerciseSets, slotTimeline } from '@/domain/history';
 import type {
   AdjustmentLog,
   EntryRecord,
@@ -500,5 +502,70 @@ describe('what the history keeps when the plan changes', () => {
     expect(slotTimeline([read], slot)).toEqual([]);
     expect(exerciseSets([read], 'ex2')).toHaveLength(2);
     expect(exerciseSets([read], 'ex1')).toHaveLength(0);
+  });
+});
+
+describe('the order of sessions in the database', () => {
+  function insertSession(id: string, date: string, createdAt: string): void {
+    testDb.db
+      .insert(schema.sessions)
+      .values({
+        id,
+        createdAt,
+        date,
+        programId: 'p1',
+        dayId: 'd1',
+        dayName: 'Day 1',
+        startAt: date,
+      })
+      .run();
+  }
+
+  function orderedIds(): string[] {
+    return testDb.db
+      .select({ id: schema.sessions.id })
+      .from(schema.sessions)
+      .orderBy(...sessionOrder)
+      .all()
+      .map((row) => row.id);
+  }
+
+  it('puts 10:00 at -03:00 after 12:30 at +00:00, which text order would reverse', () => {
+    reset();
+    insertSession('late', '2026-11-28T10:00:00.000-03:00', '2026-11-28T10:00:00.001-03:00');
+    insertSession('early', '2026-11-28T12:30:00.000+00:00', '2026-11-28T12:30:00.001+00:00');
+    expect(orderedIds()).toEqual(['early', 'late']);
+  });
+
+  it('matches compareByDate, ties included', async () => {
+    const T0 = Date.parse('2026-11-28T12:00:00.000Z');
+    // A few instants and offsets, so that dates and creation times often fall on the same instant.
+    const instant = integer({ min: 0, max: 2 }).chain((step) =>
+      constantFrom(-720, -180, 0, 330, 840).map((offset) =>
+        formatWithOffset(new Date(T0 + step * 1_800_000), offset),
+      ),
+    );
+    const arb = uniqueArray(
+      record({ id: stringMatching(/^[a-z0-9]{1,6}$/), date: instant, createdAt: instant }),
+      { minLength: 2, maxLength: 8, selector: (row) => row.id },
+    ).map((rows) =>
+      rows.filter((row, i) => rows.findIndex((r) => r.createdAt === row.createdAt) === i),
+    );
+    await assert(
+      asyncProperty(arb, async (rows) => {
+        reset();
+        for (const row of rows) insertSession(row.id, row.date, row.createdAt);
+        const expected = rows
+          .map((row): SessionRecord => ({
+            ...row,
+            dayId: 'd1',
+            blockWeek: null,
+            entries: [],
+          }))
+          .sort(compareByDate)
+          .map((row) => row.id);
+        expect(orderedIds()).toEqual(expected);
+      }),
+    );
   });
 });
