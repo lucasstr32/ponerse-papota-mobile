@@ -206,7 +206,7 @@ export const goals = sqliteTable(
     check('goals_type_check', oneOf(t.type, GOAL_TYPES)),
     check(
       'goals_strength_check',
-      sql`${t.type} <> 'strength' OR (${t.exerciseId} IS NOT NULL AND ${t.kg} > 0 AND ${t.reps} >= 1)`,
+      sql`${t.type} <> 'strength' OR (${t.exerciseId} IS NOT NULL AND ${t.kg} IS NOT NULL AND ${t.kg} > 0 AND ${t.reps} IS NOT NULL AND ${t.reps} >= 1)`,
     ),
   ],
 );

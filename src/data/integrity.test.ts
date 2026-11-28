@@ -407,4 +407,47 @@ describe('goal checks', () => {
       'CHECK constraint failed: goals_type_check',
     );
   });
+
+  describe('of type strength', () => {
+    beforeEach(() => addExercise('sq'));
+
+    const valid = { exerciseId: 'sq', kg: 100, reps: 5 };
+
+    function addGoal(
+      id: string,
+      type: (typeof schema.goals.$inferInsert)['type'],
+      overrides: Partial<typeof schema.goals.$inferInsert> = {},
+    ) {
+      testDb.db
+        .insert(schema.goals)
+        .values({ id, type, createdAt: NOW, ...overrides })
+        .run();
+    }
+
+    it.each([
+      ['kg', { kg: null }],
+      ['reps', { reps: null }],
+      ['exercise_id', { exerciseId: null }],
+      ['a kg of 0', { kg: 0 }],
+      ['reps of 0', { reps: 0 }],
+    ])('reject a goal with null or zero %s', (_label, overrides) => {
+      expectViolation(
+        () => addGoal('g1', 'strength', { ...valid, ...overrides }),
+        'CHECK constraint failed: goals_strength_check',
+      );
+    });
+
+    it('accept a complete goal', () => {
+      addGoal('g1', 'strength', valid);
+      expect(countRows('goals')).toBe(1);
+    });
+
+    it.each(['reps', 'frequency', 'bodyweight'] as const)(
+      'is not required for %s goals, which can leave everything null',
+      (type) => {
+        addGoal('g1', type);
+        expect(countRows('goals')).toBe(1);
+      },
+    );
+  });
 });

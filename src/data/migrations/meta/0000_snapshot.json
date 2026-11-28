@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "05e42779-4729-4ada-ad62-93c30398e93d",
+  "id": "33ad9ff6-c294-4a6f-8a31-95d3e010b5b2",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "alternatives": {
@@ -532,7 +532,7 @@
         },
         "goals_strength_check": {
           "name": "goals_strength_check",
-          "value": "\"goals\".\"type\" <> 'strength' OR (\"goals\".\"exercise_id\" IS NOT NULL AND \"goals\".\"kg\" > 0 AND \"goals\".\"reps\" >= 1)"
+          "value": "\"goals\".\"type\" <> 'strength' OR (\"goals\".\"exercise_id\" IS NOT NULL AND \"goals\".\"kg\" IS NOT NULL AND \"goals\".\"kg\" > 0 AND \"goals\".\"reps\" IS NOT NULL AND \"goals\".\"reps\" >= 1)"
         }
       }
     },

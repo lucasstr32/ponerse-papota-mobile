@@ -77,7 +77,7 @@ CREATE TABLE `goals` (
 	`created_at` text NOT NULL,
 	FOREIGN KEY (`exercise_id`) REFERENCES `exercises`(`id`) ON UPDATE no action ON DELETE restrict,
 	CONSTRAINT "goals_type_check" CHECK("goals"."type" IN ('strength', 'reps', 'frequency', 'bodyweight')),
-	CONSTRAINT "goals_strength_check" CHECK("goals"."type" <> 'strength' OR ("goals"."exercise_id" IS NOT NULL AND "goals"."kg" > 0 AND "goals"."reps" >= 1))
+	CONSTRAINT "goals_strength_check" CHECK("goals"."type" <> 'strength' OR ("goals"."exercise_id" IS NOT NULL AND "goals"."kg" IS NOT NULL AND "goals"."kg" > 0 AND "goals"."reps" IS NOT NULL AND "goals"."reps" >= 1))
 );
 --> statement-breakpoint
 CREATE INDEX `goals_exercise_idx` ON `goals` (`exercise_id`);--> statement-breakpoint
