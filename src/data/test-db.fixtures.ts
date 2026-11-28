@@ -1,7 +1,30 @@
 import { drizzle } from 'drizzle-orm/sql-js';
+import { migrate as migrateWithBundle } from 'drizzle-orm/expo-sqlite/migrator';
+import type { ExpoSQLiteDatabase } from 'drizzle-orm/expo-sqlite';
 import initSqlJs from 'sql.js';
 
+import migrations from './migrations/migrations';
 import * as schema from './schema';
+
+// The project has no Node types, so Node modules are reached through a typed `require`.
+interface NodeRequire {
+  (id: 'node:fs'): {
+    readdirSync: (dir: string) => string[];
+    readFileSync: (file: string, encoding: 'utf8') => string;
+  };
+  resolve: (id: string) => string;
+}
+const nodeRequire = require as unknown as NodeRequire;
+
+/** The `.sql` files in the migrations folder on disk, in name order. */
+export function readMigrationFiles(): { file: string; sql: string }[] {
+  const { readdirSync, readFileSync } = nodeRequire('node:fs');
+  const folder = nodeRequire.resolve('./migrations/migrations').replace(/[\\/][^\\/]*$/, '');
+  return readdirSync(folder)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+    .map((file) => ({ file, sql: readFileSync(`${folder}/${file}`, 'utf8') }));
+}
 
 export interface TestDatabase {
   db: ReturnType<typeof drizzle<typeof schema>>;
@@ -10,8 +33,17 @@ export interface TestDatabase {
 }
 
 interface TestDatabaseOptions {
-  /** Applies the migrations. Nothing to apply until the first migration exists. */
+  /** Applies the migration bundle the app ships. On by default. */
   migrate?: boolean;
+}
+
+/**
+ * Applies the same migration bundle the app runs. The Expo migrator is typed for the Expo
+ * driver but only uses the dialect and session, which the sql.js driver shares: this is the
+ * single cast that makes the two fit.
+ */
+export async function applyMigrations(db: TestDatabase['db']): Promise<void> {
+  await migrateWithBundle(db as unknown as ExpoSQLiteDatabase<typeof schema>, migrations);
 }
 
 /** An in-memory SQLite database with foreign keys on, for data layer tests. */
@@ -19,15 +51,11 @@ export async function createTestDatabase({
   migrate = true,
 }: TestDatabaseOptions = {}): Promise<TestDatabase> {
   const SQL = await initSqlJs({
-    // The project has no Node types, so `require.resolve` needs a local signature.
-    locateFile: () =>
-      (require as unknown as { resolve: (id: string) => string }).resolve(
-        'sql.js/dist/sql-wasm.wasm',
-      ),
+    locateFile: () => nodeRequire.resolve('sql.js/dist/sql-wasm.wasm'),
   });
   const sqlite = new SQL.Database();
   sqlite.run('PRAGMA foreign_keys = ON;');
   const db = drizzle(sqlite, { schema });
-  void migrate;
+  if (migrate) await applyMigrations(db);
   return { db, sqlite, close: () => sqlite.close() };
 }
