@@ -113,6 +113,23 @@ describe('table recreation', () => {
     return Number(sqlite.exec(`SELECT count(*) FROM ${table}`)[0]?.values[0]?.[0]);
   }
 
+  // The whole schema, without the probe rule and with the table header quoted as in the
+  // initial migration (SQLite rewrites it after a RENAME).
+  function schemaOf(sqlite: import('sql.js').Database, table: string): unknown[][] {
+    const probe = `,\n\tCONSTRAINT "${table}_probe_check" CHECK(1 = 1)`;
+    const rows = sqlite.exec(
+      'SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name',
+    )[0]?.values;
+    return (rows ?? []).map(([type, name, owner, sql]) => [
+      type,
+      name,
+      owner,
+      typeof sql === 'string'
+        ? sql.replace(/^CREATE TABLE "(\w+)"/, 'CREATE TABLE `$1`').replace(probe, '')
+        : sql,
+    ]);
+  }
+
   it.each(Object.keys(INVALID))(
     'keeps the rows and the rules when %s is recreated',
     async (table) => {
@@ -124,6 +141,7 @@ describe('table recreation', () => {
         const { db, sqlite } = testDb;
         for (const statement of SEED) sqlite.run(statement);
         const before = Object.keys(INVALID).map((name) => count(sqlite, name));
+        const schemaBefore = schemaOf(sqlite, table);
 
         const previous = JSON.parse(JSON.stringify(readLatestSnapshot())) as Snapshot;
         const next = JSON.parse(JSON.stringify(previous)) as Snapshot;
@@ -147,6 +165,7 @@ describe('table recreation', () => {
         )[0]?.values[0]?.[0];
         expect(recreated).toContain(`CONSTRAINT "${table}_probe_check" CHECK(1 = 1)`);
 
+        expect(schemaOf(sqlite, table)).toEqual(schemaBefore);
         expect(Object.keys(INVALID).map((name) => count(sqlite, name))).toEqual(before);
         expect(sqlite.exec('PRAGMA foreign_key_check')).toEqual([]);
         expect(sqlite.exec('PRAGMA integrity_check')[0]?.values).toEqual([['ok']]);
