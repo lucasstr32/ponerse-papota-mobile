@@ -115,7 +115,12 @@ function load(sessionId: string, keys: readonly number[] = [0]): SessionRecord {
     .from(schema.entries)
     .where(eq(schema.entries.sessionId, sessionId))
     .all();
-  const sets = testDb.db.select().from(schema.setLogs).all();
+  const entryIds = new Set(entries.map((entry) => entry.id));
+  const sets = testDb.db
+    .select()
+    .from(schema.setLogs)
+    .all()
+    .filter((set) => entryIds.has(set.entryId));
   return toSessionRecord(session, reordered(entries, keys), reordered(sets, keys));
 }
 
@@ -565,12 +570,29 @@ describe('what the history keeps when the plan changes', () => {
       ],
     };
     save(session, details([entryDetails(0), entryDetails(1)], null));
+    const later = '2026-11-28T11:00:00.000-03:00';
+    save(
+      {
+        id: 'se2',
+        createdAt: later,
+        date: later,
+        dayId: 'd1',
+        blockWeek: null,
+        entries: [{ slotUid: 's1', replacesSlotUid: null, exerciseId: 'ex1', sets: [set] }],
+      },
+      details([entryDetails(2)], null),
+    );
     const read = load('se1');
+    const other = load('se2');
     expect(read.entries.map((entry) => [entry.slotUid, entry.replacesSlotUid])).toEqual([
       [null, null],
       ['s1', 's1'],
     ]);
     expect(slotTimeline([read], slot)).toEqual([]);
+    // The control: an entry of the original slot does show up, so the empty result above is real.
+    expect(slotTimeline([read, other], slot)).toEqual([
+      { sessionId: 'se2', createdAt: later, entry: other.entries[0], deload: false },
+    ]);
     expect(exerciseSets([read], 'ex2')).toHaveLength(2);
     expect(exerciseSets([read], 'ex1')).toHaveLength(0);
   });
