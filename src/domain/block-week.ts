@@ -25,9 +25,9 @@ export interface BlockWeekResult {
   /** Zero-based week to save in the session that starts. */
   week: number;
   /**
-   * True once the last week is done (every day of it, or a day done again in it); it stays
-   * true for anything saved in that week afterwards, a repeat included. `week` stays on the
-   * last one, and for a saved week past the end.
+   * True once the last week is done: every day of it, a day done again in it, or a session in
+   * it saved past the end (saved weeks past the end count as the last one). It stays true for
+   * anything saved in that week afterwards, a repeat included, and `week` stays on the last one.
    */
   blockComplete: boolean;
   /** The week to repeat after a long pause, or null when no repeat is on offer. */
@@ -40,25 +40,29 @@ function lastRun(done: readonly DoneSession[], week: number): WeekRun {
   while (start > 0 && done[start - 1]?.week === week) start -= 1;
   const days = new Set<string>();
   let restarted = false;
-  for (const { session } of done.slice(start)) {
+  const run = done.slice(start);
+  for (const { session } of run) {
     if (days.has(session.dayId)) {
       days.clear();
       restarted = true;
     }
     days.add(session.dayId);
   }
-  return { days, restarted };
+  return { days, restarted, pastEnd: run.some((item) => item.pastEnd) };
 }
 
 interface WeekRun {
   days: Set<string>;
   /** True when a day was repeated and the run started over. */
   restarted: boolean;
+  /** True when a session of the run was saved past the end of the block. */
+  pastEnd: boolean;
 }
 
 interface DoneSession {
   session: SessionRecord;
   week: number;
+  pastEnd: boolean;
 }
 
 /** Whole days between the local dates (first 10 characters) of two ISO dates. */
@@ -67,30 +71,37 @@ function daysBetween(from: string, to: string): number {
 }
 
 /**
- * Block week for the session that starts. The week moves on when every day of the program
- * is done in the current week, or when the day that starts was already done in it. After the
- * last week, `blockComplete` is set and the week stays on the last one. A repeat is on offer
- * only when the week would move on and the last session is more than 14 days old.
+ * Block week for the session that starts. A saved week past the end counts as the last one.
+ * The week moves on when every day of the program is done in the current week, or when the
+ * day that starts was already done in it. Once the last week is done (see `blockComplete`)
+ * the block stays complete and the week stays on the last one. A repeat is on offer only when
+ * the week would move on and the last session is more than 14 days old.
  */
 export function blockWeekFor(input: BlockWeekInput): BlockWeekResult {
   const { dayIds, weeksCount, sessions, dayId, date } = input;
+  const lastWeek = Math.max(0, weeksCount - 1);
   const done = sessions
     .flatMap((session) =>
       session.blockWeek !== null && dayIds.includes(session.dayId)
-        ? [{ session, week: session.blockWeek.week }]
+        ? [
+            {
+              session,
+              week: Math.min(session.blockWeek.week, lastWeek),
+              pastEnd: session.blockWeek.week > lastWeek,
+            },
+          ]
         : [],
     )
     .sort((a, b) => compareByDate(a.session, b.session));
   const last = done[done.length - 1];
   if (last === undefined) return { week: 0, blockComplete: false, repeatWeek: null };
 
-  const lastWeek = Math.max(0, weeksCount - 1);
   const run = lastRun(done, last.week);
   const advances = run.days.has(dayId) || dayIds.every((id) => run.days.has(id));
-  const week = Math.min(last.week, lastWeek);
-  const repeatWeek = advances && daysBetween(last.session.date, date) > PAUSE_DAYS ? week : null;
+  const repeatWeek =
+    advances && daysBetween(last.session.date, date) > PAUSE_DAYS ? last.week : null;
   // Once the last week is done the block stays complete, whatever is saved in it afterwards.
-  const complete = last.week > lastWeek || (last.week === lastWeek && (advances || run.restarted));
+  const complete = last.week === lastWeek && (advances || run.restarted || run.pastEnd);
   if (complete) return { week: lastWeek, blockComplete: true, repeatWeek };
-  return { week: advances ? week + 1 : week, blockComplete: false, repeatWeek };
+  return { week: advances ? last.week + 1 : last.week, blockComplete: false, repeatWeek };
 }

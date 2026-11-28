@@ -1,4 +1,4 @@
-import { array, assert, integer, property, tuple } from 'fast-check';
+import { array, assert, boolean, integer, property, tuple } from 'fast-check';
 
 import { daySession } from './builders.fixtures';
 import { blockWeekFor, blockWeekOf } from './block-week';
@@ -154,6 +154,31 @@ describe('blockWeekFor', () => {
     });
   });
 
+  it('keeps the block complete after a week saved past the end while the last week goes on', () => {
+    const past = [done('a', 1, 'mon', 5)];
+    const complete = { week: 3, blockComplete: true, repeatWeek: null };
+    expect(blockWeekFor(input(past, 'tue', 2))).toEqual(complete);
+    const more = [...past, done('b', 2, 'tue', 3)];
+    expect(blockWeekFor(input(more, 'thu', 3))).toEqual(complete);
+    const evenMore = [...more, done('c', 3, 'thu', 3)];
+    expect(blockWeekFor(input(evenMore, 'fri', 4))).toEqual(complete);
+  });
+
+  it('keeps the block complete after accepting to repeat a week saved past the end', () => {
+    const past = [done('a', 1, 'mon', 5)];
+    expect(blockWeekFor(input(past, 'mon', 20))).toEqual({
+      week: 3,
+      blockComplete: true,
+      repeatWeek: 3,
+    });
+    const repeated = [...past, done('r1', 20, 'mon', 3)];
+    expect(blockWeekFor(input(repeated, 'tue', 21))).toEqual({
+      week: 3,
+      blockComplete: true,
+      repeatWeek: null,
+    });
+  });
+
   it('offers a repeat that is kept as the last week of a complete block', () => {
     const sessions = DAYS.map((d, i) => done(`s${i}`, i + 1, d, 3));
     expect(blockWeekFor(input(sessions, 'mon', 40)).repeatWeek).toBe(3);
@@ -221,6 +246,48 @@ describe('blockWeekFor', () => {
             expect(result.week).toBeLessThanOrEqual(weeksCount - 1);
             saved.push(done(`s${k}`, k + 1, dayId, result.week));
           }
+        },
+      ),
+    );
+  });
+
+  it('keeps the block complete once it is, while the suggested weeks are saved', () => {
+    assert(
+      property(
+        integer({ min: 1, max: 4 }),
+        array(
+          tuple(
+            integer({ min: 0, max: 6 }),
+            integer({ min: 0, max: 3 }),
+            integer({ min: 1, max: 3 }),
+          ),
+          {
+            maxLength: 6,
+          },
+        ),
+        array(tuple(integer({ min: 0, max: 3 }), integer({ min: 1, max: 20 }), boolean()), {
+          minLength: 1,
+          maxLength: 10,
+        }),
+        (weeksCount, prefix, steps) => {
+          let day = 0;
+          const saved: SessionRecord[] = prefix.map(([week, d, gap], i) => {
+            day += gap;
+            return done(`p${i}`, day, DAYS[d] ?? 'x', week);
+          });
+          const flags: boolean[] = [];
+          steps.forEach(([d, gap, accept], i) => {
+            day += gap;
+            const dayId = DAYS[d] ?? 'x';
+            const result = blockWeekFor(input(saved, dayId, day, weeksCount));
+            expect(result.week).toBeGreaterThanOrEqual(0);
+            expect(result.week).toBeLessThanOrEqual(weeksCount - 1);
+            flags.push(result.blockComplete);
+            const week = accept ? (result.repeatWeek ?? result.week) : result.week;
+            saved.push(done(`s${i}`, day, dayId, week));
+          });
+          const first = flags.indexOf(true);
+          if (first >= 0) expect(flags.slice(first)).not.toContain(false);
         },
       ),
     );
