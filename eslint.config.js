@@ -4,7 +4,15 @@ const expoConfig = require('eslint-config-expo/flat');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ['node_modules/', 'dist/', 'coverage/', '.expo/', 'android/', 'ios/'],
+    ignores: [
+      'node_modules/',
+      'dist/',
+      'coverage/',
+      '.expo/',
+      'android/',
+      'ios/',
+      'src/data/migrations/',
+    ],
   },
   {
     // The domain layer is pure TypeScript: no UI, platform or storage imports.
