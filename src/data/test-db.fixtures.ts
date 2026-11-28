@@ -26,6 +26,19 @@ export function readMigrationFiles(): { file: string; sql: string }[] {
     .map((file) => ({ file, sql: readFileSync(`${folder}/${file}`, 'utf8') }));
 }
 
+/** The snapshot drizzle-kit wrote for the newest migration in the journal. */
+export function readLatestSnapshot(): Record<string, unknown> {
+  const { readFileSync } = nodeRequire('node:fs');
+  const folder = nodeRequire.resolve('./migrations/migrations').replace(/[\\/][^\\/]*$/, '');
+  const journal = JSON.parse(readFileSync(`${folder}/meta/_journal.json`, 'utf8')) as {
+    entries: { idx: number }[];
+  };
+  const latest = journal.entries[journal.entries.length - 1];
+  if (!latest) throw new Error('The migration journal has no entries');
+  const name = `${String(latest.idx).padStart(4, '0')}_snapshot.json`;
+  return JSON.parse(readFileSync(`${folder}/meta/${name}`, 'utf8')) as Record<string, unknown>;
+}
+
 export interface TestDatabase {
   db: ReturnType<typeof drizzle<typeof schema>>;
   sqlite: import('sql.js').Database;
