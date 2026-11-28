@@ -16,5 +16,6 @@ export function nextDay(
   const last = done[done.length - 1];
   if (last === undefined) return first;
   const next = dayIds[(dayIds.indexOf(last.dayId) + 1) % dayIds.length];
+  // The `?? first` only satisfies the types: `last.dayId` is in `dayIds`, so the index is valid.
   return next ?? first;
 }
