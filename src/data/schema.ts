@@ -19,7 +19,7 @@ import {
   WARMUP_LEVELS,
   type MuscleGroup,
 } from './enums';
-import { oneOf } from './schema-sql';
+import { oneOf, ref } from './schema-sql';
 
 // Only relative imports here (and in schema-sql.ts): drizzle-kit does not resolve the `@/` alias.
 // Dates are ISO 8601 text with a numeric offset; JSON columns and decimals are validated
@@ -59,11 +59,11 @@ export const exercises = sqliteTable(
     videoUrl: text('video_url'),
   },
   (t) => [
-    check('exercises_id_check', sql`${t.id} GLOB '[a-z]*'`),
+    check('exercises_id_check', sql`${ref(t.id)} GLOB '[a-z]*'`),
     check('exercises_primary_group_check', oneOf(t.primaryGroup, MUSCLE_GROUPS)),
     check('exercises_equipment_check', oneOf(t.equipment, EQUIPMENT)),
     check('exercises_unit_check', oneOf(t.unit, MEASURE_UNITS)),
-    check('exercises_increment_check', sql`${t.increment} >= 0`),
+    check('exercises_increment_check', sql`${ref(t.increment)} >= 0`),
   ],
 );
 
@@ -81,8 +81,8 @@ export const alternatives = sqliteTable(
   (t) => [
     primaryKey({ columns: [t.exerciseId, t.alternativeId] }),
     uniqueIndex('alternatives_position_unique').on(t.exerciseId, t.position),
-    check('alternatives_position_check', sql`${t.position} >= 0`),
-    check('alternatives_distinct_check', sql`${t.exerciseId} <> ${t.alternativeId}`),
+    check('alternatives_position_check', sql`${ref(t.position)} >= 0`),
+    check('alternatives_distinct_check', sql`${ref(t.exerciseId)} <> ${ref(t.alternativeId)}`),
   ],
 );
 
@@ -97,7 +97,7 @@ export const programs = sqliteTable(
   (t) => [
     uniqueIndex('programs_one_active')
       .on(t.active)
-      .where(sql`${t.active} = 1`),
+      .where(sql`${ref(t.active)} = 1`),
   ],
 );
 
@@ -121,10 +121,10 @@ export const blocks = sqliteTable(
   },
   (t) => [
     index('blocks_program_idx').on(t.programId),
-    check('blocks_weeks_check', sql`${t.weeks} BETWEEN 1 AND 52`),
+    check('blocks_weeks_check', sql`${ref(t.weeks)} BETWEEN 1 AND 52`),
     check(
       'blocks_deload_week_check',
-      sql`${t.deloadWeek} IS NULL OR (${t.deloadWeek} >= 0 AND ${t.deloadWeek} < ${t.weeks})`,
+      sql`${ref(t.deloadWeek)} IS NULL OR (${ref(t.deloadWeek)} >= 0 AND ${ref(t.deloadWeek)} < ${ref(t.weeks)})`,
     ),
   ],
 );
@@ -142,8 +142,11 @@ export const days = sqliteTable(
   },
   (t) => [
     index('days_program_position_idx').on(t.programId, t.position),
-    check('days_position_check', sql`${t.position} >= 0`),
-    check('days_weekday_check', sql`${t.weekday} IS NULL OR ${t.weekday} BETWEEN 1 AND 7`),
+    check('days_position_check', sql`${ref(t.position)} >= 0`),
+    check(
+      'days_weekday_check',
+      sql`${ref(t.weekday)} IS NULL OR ${ref(t.weekday)} BETWEEN 1 AND 7`,
+    ),
   ],
 );
 
@@ -177,14 +180,14 @@ export const slots = sqliteTable(
   (t) => [
     index('slots_day_position_idx').on(t.dayId, t.position),
     index('slots_exercise_idx').on(t.exerciseId),
-    check('slots_position_check', sql`${t.position} >= 0`),
+    check('slots_position_check', sql`${ref(t.position)} >= 0`),
     check('slots_mode_check', oneOf(t.mode, PROGRESSION_MODES)),
     check('slots_warmup_check', oneOf(t.warmup, WARMUP_LEVELS)),
-    check('slots_sets_check', sql`${t.sets} BETWEEN 1 AND 20`),
-    check('slots_rep_min_check', sql`${t.repMin} >= 1`),
-    check('slots_rep_max_check', sql`${t.repMax} BETWEEN ${t.repMin} AND 999`),
-    check('slots_increment_check', sql`${t.increment} IS NULL OR ${t.increment} >= 0`),
-    check('slots_rest_seconds_check', sql`${t.restSeconds} BETWEEN 0 AND 900`),
+    check('slots_sets_check', sql`${ref(t.sets)} BETWEEN 1 AND 20`),
+    check('slots_rep_min_check', sql`${ref(t.repMin)} >= 1`),
+    check('slots_rep_max_check', sql`${ref(t.repMax)} BETWEEN ${ref(t.repMin)} AND 999`),
+    check('slots_increment_check', sql`${ref(t.increment)} IS NULL OR ${ref(t.increment)} >= 0`),
+    check('slots_rest_seconds_check', sql`${ref(t.restSeconds)} BETWEEN 0 AND 900`),
   ],
 );
 
@@ -206,7 +209,7 @@ export const goals = sqliteTable(
     check('goals_type_check', oneOf(t.type, GOAL_TYPES)),
     check(
       'goals_strength_check',
-      sql`${t.type} <> 'strength' OR (${t.exerciseId} IS NOT NULL AND ${t.kg} IS NOT NULL AND ${t.kg} > 0 AND ${t.reps} IS NOT NULL AND ${t.reps} >= 1)`,
+      sql`${ref(t.type)} <> 'strength' OR (${ref(t.exerciseId)} IS NOT NULL AND ${ref(t.kg)} IS NOT NULL AND ${ref(t.kg)} > 0 AND ${ref(t.reps)} IS NOT NULL AND ${ref(t.reps)} >= 1)`,
     ),
   ],
 );

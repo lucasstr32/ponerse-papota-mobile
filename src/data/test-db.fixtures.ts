@@ -39,6 +39,14 @@ export function readLatestSnapshot(): Record<string, unknown> {
   return JSON.parse(readFileSync(`${folder}/meta/${name}`, 'utf8')) as Record<string, unknown>;
 }
 
+/** The shape of the bundle the app ships: the journal and one SQL string per migration. */
+export interface MigrationBundle {
+  journal: {
+    entries: { idx: number; when: number; tag: string; breakpoints: boolean }[];
+  };
+  migrations: Record<string, string>;
+}
+
 export interface TestDatabase {
   db: ReturnType<typeof drizzle<typeof schema>>;
   sqlite: import('sql.js').Database;
@@ -55,8 +63,11 @@ interface TestDatabaseOptions {
  * driver but only uses the dialect and session, which the sql.js driver shares: this is the
  * single cast that makes the two fit.
  */
-export async function applyMigrations(db: TestDatabase['db']): Promise<void> {
-  await migrateWithBundle(db as unknown as ExpoSQLiteDatabase<typeof schema>, migrations);
+export async function applyMigrations(
+  db: TestDatabase['db'],
+  bundle: MigrationBundle = migrations,
+): Promise<void> {
+  await migrateWithBundle(db as unknown as ExpoSQLiteDatabase<typeof schema>, bundle);
 }
 
 /** An in-memory SQLite database with foreign keys on, for data layer tests. */

@@ -5,8 +5,8 @@ CREATE TABLE `alternatives` (
 	PRIMARY KEY(`exercise_id`, `alternative_id`),
 	FOREIGN KEY (`exercise_id`) REFERENCES `exercises`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`alternative_id`) REFERENCES `exercises`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "alternatives_position_check" CHECK("alternatives"."position" >= 0),
-	CONSTRAINT "alternatives_distinct_check" CHECK("alternatives"."exercise_id" <> "alternatives"."alternative_id")
+	CONSTRAINT "alternatives_position_check" CHECK("position" >= 0),
+	CONSTRAINT "alternatives_distinct_check" CHECK("exercise_id" <> "alternative_id")
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `alternatives_position_unique` ON `alternatives` (`exercise_id`,`position`);--> statement-breakpoint
@@ -26,8 +26,8 @@ CREATE TABLE `blocks` (
 	`end_at` text,
 	`ref_one_rm` text DEFAULT '{}' NOT NULL,
 	FOREIGN KEY (`program_id`) REFERENCES `programs`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "blocks_weeks_check" CHECK("blocks"."weeks" BETWEEN 1 AND 52),
-	CONSTRAINT "blocks_deload_week_check" CHECK("blocks"."deload_week" IS NULL OR ("blocks"."deload_week" >= 0 AND "blocks"."deload_week" < "blocks"."weeks"))
+	CONSTRAINT "blocks_weeks_check" CHECK("weeks" BETWEEN 1 AND 52),
+	CONSTRAINT "blocks_deload_week_check" CHECK("deload_week" IS NULL OR ("deload_week" >= 0 AND "deload_week" < "weeks"))
 );
 --> statement-breakpoint
 CREATE INDEX `blocks_program_idx` ON `blocks` (`program_id`);--> statement-breakpoint
@@ -38,8 +38,8 @@ CREATE TABLE `days` (
 	`position` integer NOT NULL,
 	`weekday` integer,
 	FOREIGN KEY (`program_id`) REFERENCES `programs`(`id`) ON UPDATE no action ON DELETE cascade,
-	CONSTRAINT "days_position_check" CHECK("days"."position" >= 0),
-	CONSTRAINT "days_weekday_check" CHECK("days"."weekday" IS NULL OR "days"."weekday" BETWEEN 1 AND 7)
+	CONSTRAINT "days_position_check" CHECK("position" >= 0),
+	CONSTRAINT "days_weekday_check" CHECK("weekday" IS NULL OR "weekday" BETWEEN 1 AND 7)
 );
 --> statement-breakpoint
 CREATE INDEX `days_program_position_idx` ON `days` (`program_id`,`position`);--> statement-breakpoint
@@ -58,11 +58,11 @@ CREATE TABLE `exercises` (
 	`archived` integer DEFAULT 0 NOT NULL,
 	`technique_note` text DEFAULT '' NOT NULL,
 	`video_url` text,
-	CONSTRAINT "exercises_id_check" CHECK("exercises"."id" GLOB '[a-z]*'),
-	CONSTRAINT "exercises_primary_group_check" CHECK("exercises"."primary_group" IN ('chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'posterior', 'glutes', 'calves', 'core', 'power', 'fullBody')),
-	CONSTRAINT "exercises_equipment_check" CHECK("exercises"."equipment" IN ('barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'other')),
-	CONSTRAINT "exercises_unit_check" CHECK("exercises"."unit" IN ('reps', 'seconds', 'meters')),
-	CONSTRAINT "exercises_increment_check" CHECK("exercises"."increment" >= 0)
+	CONSTRAINT "exercises_id_check" CHECK("id" GLOB '[a-z]*'),
+	CONSTRAINT "exercises_primary_group_check" CHECK("primary_group" IN ('chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'posterior', 'glutes', 'calves', 'core', 'power', 'fullBody')),
+	CONSTRAINT "exercises_equipment_check" CHECK("equipment" IN ('barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'other')),
+	CONSTRAINT "exercises_unit_check" CHECK("unit" IN ('reps', 'seconds', 'meters')),
+	CONSTRAINT "exercises_increment_check" CHECK("increment" >= 0)
 );
 --> statement-breakpoint
 CREATE TABLE `goals` (
@@ -76,8 +76,8 @@ CREATE TABLE `goals` (
 	`achieved_at` text,
 	`created_at` text NOT NULL,
 	FOREIGN KEY (`exercise_id`) REFERENCES `exercises`(`id`) ON UPDATE no action ON DELETE restrict,
-	CONSTRAINT "goals_type_check" CHECK("goals"."type" IN ('strength', 'reps', 'frequency', 'bodyweight')),
-	CONSTRAINT "goals_strength_check" CHECK("goals"."type" <> 'strength' OR ("goals"."exercise_id" IS NOT NULL AND "goals"."kg" IS NOT NULL AND "goals"."kg" > 0 AND "goals"."reps" IS NOT NULL AND "goals"."reps" >= 1))
+	CONSTRAINT "goals_type_check" CHECK("type" IN ('strength', 'reps', 'frequency', 'bodyweight')),
+	CONSTRAINT "goals_strength_check" CHECK("type" <> 'strength' OR ("exercise_id" IS NOT NULL AND "kg" IS NOT NULL AND "kg" > 0 AND "reps" IS NOT NULL AND "reps" >= 1))
 );
 --> statement-breakpoint
 CREATE INDEX `goals_exercise_idx` ON `goals` (`exercise_id`);--> statement-breakpoint
@@ -88,7 +88,7 @@ CREATE TABLE `programs` (
 	`created_at` text NOT NULL
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX `programs_one_active` ON `programs` (`active`) WHERE "programs"."active" = 1;--> statement-breakpoint
+CREATE UNIQUE INDEX `programs_one_active` ON `programs` (`active`) WHERE "active" = 1;--> statement-breakpoint
 CREATE TABLE `slots` (
 	`uid` text PRIMARY KEY NOT NULL,
 	`day_id` text NOT NULL,
@@ -111,14 +111,14 @@ CREATE TABLE `slots` (
 	`auto_deload` integer DEFAULT 1 NOT NULL,
 	FOREIGN KEY (`day_id`) REFERENCES `days`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`exercise_id`) REFERENCES `exercises`(`id`) ON UPDATE no action ON DELETE restrict,
-	CONSTRAINT "slots_position_check" CHECK("slots"."position" >= 0),
-	CONSTRAINT "slots_mode_check" CHECK("slots"."mode" IN ('range', 'linear', 'wave', 'free')),
-	CONSTRAINT "slots_warmup_check" CHECK("slots"."warmup" IN ('none', 'one', 'full')),
-	CONSTRAINT "slots_sets_check" CHECK("slots"."sets" BETWEEN 1 AND 20),
-	CONSTRAINT "slots_rep_min_check" CHECK("slots"."rep_min" >= 1),
-	CONSTRAINT "slots_rep_max_check" CHECK("slots"."rep_max" BETWEEN "slots"."rep_min" AND 999),
-	CONSTRAINT "slots_increment_check" CHECK("slots"."increment" IS NULL OR "slots"."increment" >= 0),
-	CONSTRAINT "slots_rest_seconds_check" CHECK("slots"."rest_seconds" BETWEEN 0 AND 900)
+	CONSTRAINT "slots_position_check" CHECK("position" >= 0),
+	CONSTRAINT "slots_mode_check" CHECK("mode" IN ('range', 'linear', 'wave', 'free')),
+	CONSTRAINT "slots_warmup_check" CHECK("warmup" IN ('none', 'one', 'full')),
+	CONSTRAINT "slots_sets_check" CHECK("sets" BETWEEN 1 AND 20),
+	CONSTRAINT "slots_rep_min_check" CHECK("rep_min" >= 1),
+	CONSTRAINT "slots_rep_max_check" CHECK("rep_max" BETWEEN "rep_min" AND 999),
+	CONSTRAINT "slots_increment_check" CHECK("increment" IS NULL OR "increment" >= 0),
+	CONSTRAINT "slots_rest_seconds_check" CHECK("rest_seconds" BETWEEN 0 AND 900)
 );
 --> statement-breakpoint
 CREATE INDEX `slots_day_position_idx` ON `slots` (`day_id`,`position`);--> statement-breakpoint

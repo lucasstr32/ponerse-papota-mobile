@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "33ad9ff6-c294-4a6f-8a31-95d3e010b5b2",
+  "id": "09065c51-ba21-45be-a241-375c008de2a9",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "tables": {
     "alternatives": {
@@ -80,11 +80,11 @@
       "checkConstraints": {
         "alternatives_position_check": {
           "name": "alternatives_position_check",
-          "value": "\"alternatives\".\"position\" >= 0"
+          "value": "\"position\" >= 0"
         },
         "alternatives_distinct_check": {
           "name": "alternatives_distinct_check",
-          "value": "\"alternatives\".\"exercise_id\" <> \"alternatives\".\"alternative_id\""
+          "value": "\"exercise_id\" <> \"alternative_id\""
         }
       }
     },
@@ -210,11 +210,11 @@
       "checkConstraints": {
         "blocks_weeks_check": {
           "name": "blocks_weeks_check",
-          "value": "\"blocks\".\"weeks\" BETWEEN 1 AND 52"
+          "value": "\"weeks\" BETWEEN 1 AND 52"
         },
         "blocks_deload_week_check": {
           "name": "blocks_deload_week_check",
-          "value": "\"blocks\".\"deload_week\" IS NULL OR (\"blocks\".\"deload_week\" >= 0 AND \"blocks\".\"deload_week\" < \"blocks\".\"weeks\")"
+          "value": "\"deload_week\" IS NULL OR (\"deload_week\" >= 0 AND \"deload_week\" < \"weeks\")"
         }
       }
     },
@@ -287,11 +287,11 @@
       "checkConstraints": {
         "days_position_check": {
           "name": "days_position_check",
-          "value": "\"days\".\"position\" >= 0"
+          "value": "\"position\" >= 0"
         },
         "days_weekday_check": {
           "name": "days_weekday_check",
-          "value": "\"days\".\"weekday\" IS NULL OR \"days\".\"weekday\" BETWEEN 1 AND 7"
+          "value": "\"weekday\" IS NULL OR \"weekday\" BETWEEN 1 AND 7"
         }
       }
     },
@@ -412,23 +412,23 @@
       "checkConstraints": {
         "exercises_id_check": {
           "name": "exercises_id_check",
-          "value": "\"exercises\".\"id\" GLOB '[a-z]*'"
+          "value": "\"id\" GLOB '[a-z]*'"
         },
         "exercises_primary_group_check": {
           "name": "exercises_primary_group_check",
-          "value": "\"exercises\".\"primary_group\" IN ('chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'posterior', 'glutes', 'calves', 'core', 'power', 'fullBody')"
+          "value": "\"primary_group\" IN ('chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'posterior', 'glutes', 'calves', 'core', 'power', 'fullBody')"
         },
         "exercises_equipment_check": {
           "name": "exercises_equipment_check",
-          "value": "\"exercises\".\"equipment\" IN ('barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'other')"
+          "value": "\"equipment\" IN ('barbell', 'dumbbell', 'machine', 'cable', 'bodyweight', 'kettlebell', 'other')"
         },
         "exercises_unit_check": {
           "name": "exercises_unit_check",
-          "value": "\"exercises\".\"unit\" IN ('reps', 'seconds', 'meters')"
+          "value": "\"unit\" IN ('reps', 'seconds', 'meters')"
         },
         "exercises_increment_check": {
           "name": "exercises_increment_check",
-          "value": "\"exercises\".\"increment\" >= 0"
+          "value": "\"increment\" >= 0"
         }
       }
     },
@@ -528,11 +528,11 @@
       "checkConstraints": {
         "goals_type_check": {
           "name": "goals_type_check",
-          "value": "\"goals\".\"type\" IN ('strength', 'reps', 'frequency', 'bodyweight')"
+          "value": "\"type\" IN ('strength', 'reps', 'frequency', 'bodyweight')"
         },
         "goals_strength_check": {
           "name": "goals_strength_check",
-          "value": "\"goals\".\"type\" <> 'strength' OR (\"goals\".\"exercise_id\" IS NOT NULL AND \"goals\".\"kg\" IS NOT NULL AND \"goals\".\"kg\" > 0 AND \"goals\".\"reps\" IS NOT NULL AND \"goals\".\"reps\" >= 1)"
+          "value": "\"type\" <> 'strength' OR (\"exercise_id\" IS NOT NULL AND \"kg\" IS NOT NULL AND \"kg\" > 0 AND \"reps\" IS NOT NULL AND \"reps\" >= 1)"
         }
       }
     },
@@ -576,7 +576,7 @@
             "active"
           ],
           "isUnique": true,
-          "where": "\"programs\".\"active\" = 1"
+          "where": "\"active\" = 1"
         }
       },
       "foreignKeys": {},
@@ -776,35 +776,35 @@
       "checkConstraints": {
         "slots_position_check": {
           "name": "slots_position_check",
-          "value": "\"slots\".\"position\" >= 0"
+          "value": "\"position\" >= 0"
         },
         "slots_mode_check": {
           "name": "slots_mode_check",
-          "value": "\"slots\".\"mode\" IN ('range', 'linear', 'wave', 'free')"
+          "value": "\"mode\" IN ('range', 'linear', 'wave', 'free')"
         },
         "slots_warmup_check": {
           "name": "slots_warmup_check",
-          "value": "\"slots\".\"warmup\" IN ('none', 'one', 'full')"
+          "value": "\"warmup\" IN ('none', 'one', 'full')"
         },
         "slots_sets_check": {
           "name": "slots_sets_check",
-          "value": "\"slots\".\"sets\" BETWEEN 1 AND 20"
+          "value": "\"sets\" BETWEEN 1 AND 20"
         },
         "slots_rep_min_check": {
           "name": "slots_rep_min_check",
-          "value": "\"slots\".\"rep_min\" >= 1"
+          "value": "\"rep_min\" >= 1"
         },
         "slots_rep_max_check": {
           "name": "slots_rep_max_check",
-          "value": "\"slots\".\"rep_max\" BETWEEN \"slots\".\"rep_min\" AND 999"
+          "value": "\"rep_max\" BETWEEN \"rep_min\" AND 999"
         },
         "slots_increment_check": {
           "name": "slots_increment_check",
-          "value": "\"slots\".\"increment\" IS NULL OR \"slots\".\"increment\" >= 0"
+          "value": "\"increment\" IS NULL OR \"increment\" >= 0"
         },
         "slots_rest_seconds_check": {
           "name": "slots_rest_seconds_check",
-          "value": "\"slots\".\"rest_seconds\" BETWEEN 0 AND 900"
+          "value": "\"rest_seconds\" BETWEEN 0 AND 900"
         }
       }
     }
