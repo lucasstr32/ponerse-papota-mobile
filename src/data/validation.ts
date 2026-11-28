@@ -1,0 +1,40 @@
+import { z } from 'zod';
+
+/** ISO 8601 date and time with a numeric offset. `Z` is rejected: local time is what counts. */
+export const localDateTime = z.iso
+  .datetime({ offset: true })
+  .refine((value) => !value.endsWith('Z'), { message: 'Use a numeric offset, not Z' });
+
+/** Starts with a letter and is never numeric, so `Object.entries` keeps insertion order. */
+export const exerciseId = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/);
+
+function maxTwoDecimals(value: number): boolean {
+  return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
+}
+
+/** kg of weight; negative means assistance. At most 2 decimals. */
+export const kg = z
+  .number()
+  .min(-200)
+  .max(1000)
+  .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
+
+/** Plate or step increment in kg. At most 2 decimals. */
+export const increment = z
+  .number()
+  .min(0)
+  .max(50)
+  .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
+
+export function boundedInt(min: number, max: number) {
+  return z.number().int().min(min).max(max);
+}
+
+export const sets = boundedInt(1, 20);
+export const reps = boundedInt(1, 999);
+export const weeks = boundedInt(1, 12);
+export const restSeconds = boundedInt(0, 900);
+export const rir = boundedInt(0, 5);
+
+/** One-rep max by exercise id, in kg. */
+export const refOneRm = z.record(exerciseId, z.number().finite().positive());
