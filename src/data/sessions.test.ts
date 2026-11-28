@@ -158,36 +158,45 @@ const sessionArb = (blockWeek: Arbitrary<SessionRecord['blockWeek']>): Arbitrary
 
 /** What the rows hold beyond the record, for as many entries and sets as the record has. */
 function detailsArb(session: SessionRecord): Arbitrary<SessionDetails> {
-  const entries = session.entries.map((entry, index): Arbitrary<EntryDetails> =>
-    record({
-      exerciseName: text,
-      mode: constantFrom(...PROGRESSION_MODES),
-      restSeconds: integer({ min: 0, max: 900 }),
-      note: text,
-      unit: constantFrom(...MEASURE_UNITS),
-      increment: cents(0, 5000),
-      sets: tuple(
-        ...entry.sets.map(() =>
-          record({ isPr: boolean(), completedAt: nullable(isoArb), videoUri: nullable(text) }),
+  const n = session.entries.length;
+  const s = session.entries.reduce((total, entry) => total + entry.sets.length, 0);
+  // Unique ids whose order has nothing to do with the positions, so a sort by id is not a sort
+  // by position.
+  return uniqueArray(idArb, { minLength: n + s, maxLength: n + s }).chain((ids) => {
+    let offset = 0;
+    const entries = session.entries.map((entry, index): Arbitrary<EntryDetails> => {
+      const setsOffset = n + offset;
+      offset += entry.sets.length;
+      return record({
+        exerciseName: text,
+        mode: constantFrom(...PROGRESSION_MODES),
+        restSeconds: integer({ min: 0, max: 900 }),
+        note: text,
+        unit: constantFrom(...MEASURE_UNITS),
+        increment: cents(0, 5000),
+        sets: tuple(
+          ...entry.sets.map(() =>
+            record({ isPr: boolean(), completedAt: nullable(isoArb), videoUri: nullable(text) }),
+          ),
         ),
-      ),
-    }).map((detail) => ({
-      ...detail,
-      id: `en${index}`,
-      engineInfo: { mode: 'range' as const },
-      sets: detail.sets.map((set, position) => ({ ...set, id: `st${index}-${position}` })),
-    })),
-  );
-  return record({
-    programId: idArb,
-    blockId: session.blockWeek === null ? constant(null) : idArb,
-    dayName: text,
-    finished: boolean(),
-    startAt: isoArb,
-    endAt: nullable(isoArb),
-    note: text,
-    srpe: nullable(integer({ min: 1, max: 10 })),
-    entries: tuple(...entries),
+      }).map((detail) => ({
+        ...detail,
+        id: ids[index]!,
+        engineInfo: { mode: 'range' as const },
+        sets: detail.sets.map((set, position) => ({ ...set, id: ids[setsOffset + position]! })),
+      }));
+    });
+    return record({
+      programId: idArb,
+      blockId: session.blockWeek === null ? constant(null) : idArb,
+      dayName: text,
+      finished: boolean(),
+      startAt: isoArb,
+      endAt: nullable(isoArb),
+      note: text,
+      srpe: nullable(integer({ min: 1, max: 10 })),
+      entries: tuple(...entries),
+    });
   });
 }
 
