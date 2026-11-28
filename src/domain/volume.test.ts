@@ -144,7 +144,7 @@ describe('tonnage', () => {
     expect(entryTonnage(entryOf([makeSet({ kg: -10, reps: 10 })]), 'reps')).toBe(0);
   });
 
-  it('counts a one-sided exercise once, with the reps per side', () => {
+  it('counts one-sided work once (contract: the data layer stores reps per side)', () => {
     expect(entryTonnage(entryOf([makeSet({ kg: 20, reps: 8 })]), 'reps')).toBe(160);
   });
 
