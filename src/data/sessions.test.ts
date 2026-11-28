@@ -17,6 +17,7 @@ import {
 } from 'fast-check';
 import { ZodError } from 'zod';
 
+import { engineInfoArb } from '@/data/arbitraries.fixtures';
 import { ADJUSTMENT_RULES, MEASURE_UNITS, PROGRESSION_MODES, SET_TYPES } from '@/data/enums';
 import * as schema from '@/data/schema';
 import {
@@ -174,6 +175,7 @@ function detailsArb(session: SessionRecord): Arbitrary<SessionDetails> {
         note: text,
         unit: constantFrom(...MEASURE_UNITS),
         increment: cents(0, 5000),
+        engineInfo: engineInfoArb,
         sets: tuple(
           ...entry.sets.map(() =>
             record({ isPr: boolean(), completedAt: nullable(isoArb), videoUri: nullable(text) }),
@@ -182,7 +184,6 @@ function detailsArb(session: SessionRecord): Arbitrary<SessionDetails> {
       }).map((detail) => ({
         ...detail,
         id: ids[index]!,
-        engineInfo: { mode: 'range' as const },
         sets: detail.sets.map((set, position) => ({ ...set, id: ids[setsOffset + position]! })),
       }));
     });
@@ -219,6 +220,14 @@ describe('the session record', () => {
         reset();
         save(session, details, keys);
         expect(load(session.id, keys)).toEqual(session);
+        expect(
+          testDb.db
+            .select()
+            .from(schema.entries)
+            .orderBy(schema.entries.position)
+            .all()
+            .map((row) => row.engineInfo),
+        ).toEqual(details.entries.map((entry) => entry.engineInfo));
       }),
     );
   });
