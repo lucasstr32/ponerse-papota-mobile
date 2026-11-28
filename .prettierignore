@@ -5,6 +5,7 @@ coverage/
 android/
 ios/
 package-lock.json
+src/data/migrations/
 expo-env.d.ts
 .vscode/
 .idea/

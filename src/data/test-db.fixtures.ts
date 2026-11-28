@@ -1,0 +1,85 @@
+import { drizzle } from 'drizzle-orm/sql-js';
+import { migrate as migrateWithBundle } from 'drizzle-orm/expo-sqlite/migrator';
+import type { ExpoSQLiteDatabase } from 'drizzle-orm/expo-sqlite';
+import initSqlJs from 'sql.js';
+
+import migrations from '@/data/migrations/migrations';
+import * as schema from '@/data/schema';
+
+// The project has no Node types, so Node modules are reached through a typed `require`.
+interface NodeRequire {
+  (id: 'node:fs'): {
+    readdirSync: (dir: string) => string[];
+    readFileSync: (file: string, encoding: 'utf8') => string;
+  };
+  resolve: (id: string) => string;
+}
+const nodeRequire = require as unknown as NodeRequire;
+
+/** The `.sql` files in the migrations folder on disk, in name order. */
+export function readMigrationFiles(): { file: string; sql: string }[] {
+  const { readdirSync, readFileSync } = nodeRequire('node:fs');
+  const folder = nodeRequire.resolve('./migrations/migrations').replace(/[\\/][^\\/]*$/, '');
+  return readdirSync(folder)
+    .filter((file) => file.endsWith('.sql'))
+    .sort()
+    .map((file) => ({ file, sql: readFileSync(`${folder}/${file}`, 'utf8') }));
+}
+
+/** The snapshot drizzle-kit wrote for the newest migration in the journal. */
+export function readLatestSnapshot(): Record<string, unknown> {
+  const { readFileSync } = nodeRequire('node:fs');
+  const folder = nodeRequire.resolve('./migrations/migrations').replace(/[\\/][^\\/]*$/, '');
+  const journal = JSON.parse(readFileSync(`${folder}/meta/_journal.json`, 'utf8')) as {
+    entries: { idx: number }[];
+  };
+  const latest = journal.entries[journal.entries.length - 1];
+  if (!latest) throw new Error('The migration journal has no entries');
+  const name = `${String(latest.idx).padStart(4, '0')}_snapshot.json`;
+  return JSON.parse(readFileSync(`${folder}/meta/${name}`, 'utf8')) as Record<string, unknown>;
+}
+
+/** The shape of the bundle the app ships: the journal and one SQL string per migration. */
+export interface MigrationBundle {
+  journal: {
+    entries: { idx: number; when: number; tag: string; breakpoints: boolean }[];
+  };
+  migrations: Record<string, string>;
+}
+
+export interface TestDatabase {
+  db: ReturnType<typeof drizzle<typeof schema>>;
+  sqlite: import('sql.js').Database;
+  close: () => void;
+}
+
+interface TestDatabaseOptions {
+  /** Applies the migration bundle the app ships. On by default. */
+  migrate?: boolean;
+}
+
+/**
+ * Applies the same migration bundle the app runs. The Expo migrator is typed for the Expo
+ * driver but only uses the dialect and session, which the sql.js driver shares: this is the
+ * single cast that makes the two fit.
+ */
+export async function applyMigrations(
+  db: TestDatabase['db'],
+  bundle: MigrationBundle = migrations,
+): Promise<void> {
+  await migrateWithBundle(db as unknown as ExpoSQLiteDatabase<typeof schema>, bundle);
+}
+
+/** An in-memory SQLite database with foreign keys on, for data layer tests. */
+export async function createTestDatabase({
+  migrate = true,
+}: TestDatabaseOptions = {}): Promise<TestDatabase> {
+  const SQL = await initSqlJs({
+    locateFile: () => nodeRequire.resolve('sql.js/dist/sql-wasm.wasm'),
+  });
+  const sqlite = new SQL.Database();
+  sqlite.run('PRAGMA foreign_keys = ON;');
+  const db = drizzle(sqlite, { schema });
+  if (migrate) await applyMigrations(db);
+  return { db, sqlite, close: () => sqlite.close() };
+}
