@@ -47,6 +47,25 @@ export interface MigrationBundle {
   migrations: Record<string, string>;
 }
 
+/** The bundle cut to its first `count` migrations, as a database at an older version has it. */
+export function bundleUpTo(count: number, bundle: MigrationBundle = migrations): MigrationBundle {
+  if (!Number.isInteger(count) || count < 1 || count > bundle.journal.entries.length) {
+    throw new Error(`Cannot cut the bundle at ${count} of ${bundle.journal.entries.length}`);
+  }
+  const entries = bundle.journal.entries.slice(0, count);
+  return {
+    journal: { entries },
+    migrations: Object.fromEntries(
+      entries.map(({ idx }) => {
+        const key = `m${String(idx).padStart(4, '0')}`;
+        const sql = bundle.migrations[key];
+        if (sql === undefined) throw new Error(`The bundle has no migration ${key}`);
+        return [key, sql];
+      }),
+    ),
+  };
+}
+
 export interface TestDatabase {
   db: ReturnType<typeof drizzle<typeof schema>>;
   sqlite: import('sql.js').Database;

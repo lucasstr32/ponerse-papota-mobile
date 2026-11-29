@@ -35,6 +35,15 @@ export const reps = boundedInt(1, 999);
 export const weeks = boundedInt(1, 12);
 export const restSeconds = boundedInt(0, 900);
 
+/** Reps actually logged; 0 counts as logged. */
+export const loggedReps = boundedInt(0, 999);
+
+/** Reps in reserve of a logged set only; the RIR of a block or slot is `rirLabel`. */
+export const rir = boundedInt(0, 5);
+
+/** Session perceived effort, 1 to 10. */
+export const srpe = boundedInt(1, 10);
+
 /** An open label such as `'2'`, `'1–2'` or `'control'`: only the empty string is rejected. */
 export const rirLabel = z.string().min(1);
 

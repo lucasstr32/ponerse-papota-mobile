@@ -10,12 +10,15 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
+import type { EngineInfo } from '../domain/types';
 import {
+  ADJUSTMENT_RULES,
   EQUIPMENT,
   GOAL_TYPES,
   MEASURE_UNITS,
   MUSCLE_GROUPS,
   PROGRESSION_MODES,
+  SET_TYPES,
   WARMUP_LEVELS,
   type MuscleGroup,
 } from './enums';
@@ -211,6 +214,127 @@ export const goals = sqliteTable(
       'goals_strength_check',
       sql`${ref(t.type)} <> 'strength' OR (${ref(t.exerciseId)} IS NOT NULL AND ${ref(t.kg)} IS NOT NULL AND ${ref(t.kg)} > 0 AND ${ref(t.reps)} IS NOT NULL AND ${ref(t.reps)} >= 1)`,
     ),
+  ],
+);
+
+// The session log. It has no foreign keys to the plan (programs, blocks, days or slots):
+// deleting any of them must leave the history as it was, so those ids are plain text.
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    createdAt: text('created_at').notNull().unique(),
+    date: text('date').notNull(),
+    programId: text('program_id').notNull(),
+    blockId: text('block_id'),
+    blockWeek: integer('block_week'),
+    blockWeekDeload: integer('block_week_deload', { mode: 'boolean' }),
+    dayId: text('day_id').notNull(),
+    dayName: text('day_name').notNull(),
+    finished: flag('finished', 0),
+    startAt: text('start_at').notNull(),
+    endAt: text('end_at'),
+    note: text('note').notNull().default(''),
+    srpe: integer('srpe'),
+  },
+  (t) => [
+    check(
+      'sessions_block_week_check',
+      sql`${ref(t.blockWeek)} IS NULL OR ${ref(t.blockWeek)} >= 0`,
+    ),
+    check(
+      'sessions_block_week_deload_check',
+      sql`(${ref(t.blockWeek)} IS NULL) = (${ref(t.blockWeekDeload)} IS NULL)`,
+    ),
+    check(
+      'sessions_block_id_check',
+      sql`(${ref(t.blockId)} IS NULL) = (${ref(t.blockWeek)} IS NULL)`,
+    ),
+    check('sessions_srpe_check', sql`${ref(t.srpe)} IS NULL OR ${ref(t.srpe)} BETWEEN 1 AND 10`),
+  ],
+);
+
+export const entries = sqliteTable(
+  'entries',
+  {
+    id: text('id').primaryKey(),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    slotUid: text('slot_uid'),
+    exerciseId: text('exercise_id')
+      .notNull()
+      .references(() => exercises.id, { onDelete: 'restrict' }),
+    replacesSlotUid: text('replaces_slot_uid'),
+    exerciseName: text('exercise_name').notNull(),
+    mode: text('mode', { enum: PROGRESSION_MODES }).notNull(),
+    restSeconds: integer('rest_seconds').notNull(),
+    note: text('note').notNull().default(''),
+    unit: text('unit', { enum: MEASURE_UNITS }).notNull(),
+    increment: real('increment').notNull(),
+    engineInfo: text('engine_info', { mode: 'json' }).$type<EngineInfo>().notNull(),
+    position: integer('position').notNull(),
+  },
+  (t) => [
+    index('entries_session_position_idx').on(t.sessionId, t.position),
+    index('entries_exercise_idx').on(t.exerciseId),
+    index('entries_slot_idx').on(t.slotUid),
+    check('entries_position_check', sql`${ref(t.position)} >= 0`),
+    check('entries_mode_check', oneOf(t.mode, PROGRESSION_MODES)),
+    check('entries_unit_check', oneOf(t.unit, MEASURE_UNITS)),
+    check('entries_rest_seconds_check', sql`${ref(t.restSeconds)} BETWEEN 0 AND 900`),
+    check('entries_increment_check', sql`${ref(t.increment)} >= 0`),
+  ],
+);
+
+export const setLogs = sqliteTable(
+  'set_logs',
+  {
+    id: text('id').primaryKey(),
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => entries.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    type: text('type', { enum: SET_TYPES }).notNull(),
+    targetKg: real('target_kg'),
+    targetReps: text('target_reps').notNull(),
+    kg: real('kg'),
+    reps: integer('reps'),
+    rir: integer('rir'),
+    done: flag('done', 0),
+    failed: flag('failed', 0),
+    isPr: flag('is_pr', 0),
+    completedAt: text('completed_at'),
+    videoUri: text('video_uri'),
+  },
+  (t) => [
+    index('set_logs_entry_position_idx').on(t.entryId, t.position),
+    check('set_logs_position_check', sql`${ref(t.position)} >= 0`),
+    check('set_logs_type_check', oneOf(t.type, SET_TYPES)),
+    check('set_logs_reps_check', sql`${ref(t.reps)} IS NULL OR ${ref(t.reps)} BETWEEN 0 AND 999`),
+    check('set_logs_rir_check', sql`${ref(t.rir)} IS NULL OR ${ref(t.rir)} BETWEEN 0 AND 5`),
+  ],
+);
+
+export const adjustmentLogs = sqliteTable(
+  'adjustment_logs',
+  {
+    id: text('id').primaryKey(),
+    slotUid: text('slot_uid').notNull(),
+    sessionId: text('session_id')
+      .notNull()
+      .references(() => sessions.id, { onDelete: 'cascade' }),
+    date: text('date').notNull(),
+    rule: text('rule', { enum: ADJUSTMENT_RULES }).notNull(),
+    offsetBefore: real('offset_before').notNull(),
+    offsetAfter: real('offset_after').notNull(),
+    accepted: integer('accepted', { mode: 'boolean' }).notNull(),
+  },
+  (t) => [
+    index('adjustment_logs_session_idx').on(t.sessionId),
+    index('adjustment_logs_slot_idx').on(t.slotUid),
+    check('adjustment_logs_rule_check', oneOf(t.rule, ADJUSTMENT_RULES)),
   ],
 );
 

@@ -59,10 +59,18 @@ describe('table recreation', () => {
     "INSERT INTO slots (uid, day_id, exercise_id, position, mode, sets, rep_min, rep_max, rest_seconds) VALUES ('s1', 'd1', 'sq', 0, 'range', 3, 8, 12, 90)",
     `INSERT INTO blocks (id, program_id, name, weeks, deload_week, rir_by_week, start_at) VALUES ('b1', 'p1', 'b1', 4, 3, '["3","2","1","5"]', '2026-11-28T10:00:00.000-03:00')`,
     "INSERT INTO goals (id, exercise_id, type, kg, reps, created_at) VALUES ('g1', 'sq', 'strength', 100, 5, '2026-11-28T10:00:00.000-03:00')",
+    "INSERT INTO sessions (id, created_at, date, program_id, block_id, block_week, block_week_deload, day_id, day_name, start_at) VALUES ('se1', '2026-11-28T10:00:00.000-03:00', '2026-11-28T10:00:00.000-03:00', 'p1', 'b1', 1, 0, 'd1', 'd1', '2026-11-28T10:00:00.000-03:00')",
+    `INSERT INTO entries (id, session_id, slot_uid, exercise_id, exercise_name, mode, rest_seconds, unit, increment, engine_info, position) VALUES ('en1', 'se1', 's1', 'sq', 'sq', 'range', 90, 'reps', 2.5, '{"mode":"range"}', 0)`,
+    "INSERT INTO set_logs (id, entry_id, position, type, target_reps, kg, reps, rir) VALUES ('st1', 'en1', 0, 'work', '8-12', 100, 8, 2)",
+    "INSERT INTO adjustment_logs (id, slot_uid, session_id, date, rule, offset_before, offset_after, accepted) VALUES ('a1', 's1', 'se1', '2026-11-28T10:00:00.000-03:00', 'up', 0, 2.5, 1)",
   ];
 
   // One row per table that breaks a rule of that table, and the error it must raise.
   const INVALID: Record<string, [string, string]> = {
+    adjustment_logs: [
+      "INSERT INTO adjustment_logs (id, slot_uid, session_id, date, rule, offset_before, offset_after, accepted) VALUES ('a2', 's1', 'se1', 'x', 'x', 0, 0, 1)",
+      'CHECK constraint failed: adjustment_logs_rule_check',
+    ],
     alternatives: [
       "INSERT INTO alternatives (exercise_id, alternative_id, position) VALUES ('sq', 'sq', 5)",
       'CHECK constraint failed: alternatives_distinct_check',
@@ -75,6 +83,10 @@ describe('table recreation', () => {
       "INSERT INTO days (id, program_id, name, position) VALUES ('d2', 'p1', 'd2', -1)",
       'CHECK constraint failed: days_position_check',
     ],
+    entries: [
+      `INSERT INTO entries (id, session_id, exercise_id, exercise_name, mode, rest_seconds, unit, increment, engine_info, position) VALUES ('en2', 'se1', 'sq', 'sq', 'x', 90, 'reps', 2.5, '{"mode":"range"}', 1)`,
+      'CHECK constraint failed: entries_mode_check',
+    ],
     exercises: [
       "INSERT INTO exercises (id, name, primary_group, equipment, increment) VALUES ('1x', 'x', 'chest', 'barbell', 1)",
       'CHECK constraint failed: exercises_id_check',
@@ -86,6 +98,14 @@ describe('table recreation', () => {
     programs: [
       "INSERT INTO programs (id, name, active, created_at) VALUES ('p2', 'p2', 1, 'x')",
       'UNIQUE constraint failed: programs.active',
+    ],
+    sessions: [
+      "INSERT INTO sessions (id, created_at, date, program_id, block_week_deload, day_id, day_name, start_at) VALUES ('se2', 'y', 'y', 'p1', 1, 'd1', 'd1', 'y')",
+      'CHECK constraint failed: sessions_block_week_deload_check',
+    ],
+    set_logs: [
+      "INSERT INTO set_logs (id, entry_id, position, type, target_reps, rir) VALUES ('st2', 'en1', 1, 'work', '8', 6)",
+      'CHECK constraint failed: set_logs_rir_check',
     ],
     slots: [
       "INSERT INTO slots (uid, day_id, exercise_id, position, mode, sets, rep_min, rep_max, rest_seconds) VALUES ('s2', 'd1', 'sq', 1, 'range', 0, 8, 12, 90)",
@@ -163,7 +183,7 @@ describe('table recreation', () => {
         await applyMigrations(db, recreationBundle(statements));
         sqlite.run('PRAGMA foreign_keys = ON');
 
-        expect(count(sqlite, '__drizzle_migrations')).toBe(2);
+        expect(count(sqlite, '__drizzle_migrations')).toBe(migrations.journal.entries.length + 1);
         const recreated = sqlite.exec(
           `SELECT sql FROM sqlite_master WHERE type = 'table' AND name = '${table}'`,
         )[0]?.values[0]?.[0];

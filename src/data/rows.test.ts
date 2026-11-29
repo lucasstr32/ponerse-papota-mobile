@@ -25,13 +25,17 @@ import {
   WARMUP_LEVELS,
 } from '@/data/enums';
 import {
+  adjustmentLogRow,
   alternativeRow,
   appMetaRow,
   blockRow,
   dayRow,
+  entryRow,
   exerciseRow,
   goalRow,
   programRow,
+  sessionRow,
+  setLogRow,
   slotRow,
 } from '@/data/rows';
 import * as schema from '@/data/schema';
@@ -95,6 +99,10 @@ describe('row schemas', () => {
     ['slots', schema.slots, slotRow],
     ['goals', schema.goals, goalRow],
     ['app_meta', schema.appMeta, appMetaRow],
+    ['sessions', schema.sessions, sessionRow],
+    ['entries', schema.entries, entryRow],
+    ['set_logs', schema.setLogs, setLogRow],
+    ['adjustment_logs', schema.adjustmentLogs, adjustmentLogRow],
   ] as const)('%s has the same keys as the table', (_name, table, row) => {
     expect(Object.keys(row.shape).sort()).toEqual(Object.keys(getTableColumns(table)).sort());
   });
