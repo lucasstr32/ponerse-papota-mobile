@@ -1,5 +1,11 @@
 import { Stack } from 'expo-router';
 
+import { DatabaseGate } from '@/ui/DatabaseGate';
+
 export default function RootLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <DatabaseGate>
+      <Stack screenOptions={{ headerShown: false }} />
+    </DatabaseGate>
+  );
 }

@@ -6,7 +6,7 @@ import {
   applyMigrations,
   createTestDatabase,
   readLatestSnapshot,
-  type MigrationBundle,
+  withExtraMigration,
 } from '@/data/test-db.fixtures';
 
 type SnapshotArg = Parameters<typeof generateSQLiteMigration>[0];
@@ -113,26 +113,6 @@ describe('table recreation', () => {
     ],
   };
 
-  function recreationBundle(statements: string[]): MigrationBundle {
-    const bundle = migrations as MigrationBundle;
-    const last = bundle.journal.entries[bundle.journal.entries.length - 1];
-    if (!last) throw new Error('The migration journal has no entries');
-    return {
-      journal: {
-        entries: [
-          ...bundle.journal.entries,
-          { idx: last.idx + 1, when: last.when + 1000, tag: 'probe', breakpoints: true },
-        ],
-      },
-      migrations: {
-        ...bundle.migrations,
-        [`m${String(last.idx + 1).padStart(4, '0')}`]: statements.join(
-          '\n--> statement-breakpoint\n',
-        ),
-      },
-    };
-  }
-
   function count(sqlite: import('sql.js').Database, table: string): number {
     return Number(sqlite.exec(`SELECT count(*) FROM ${table}`)[0]?.values[0]?.[0]);
   }
@@ -180,7 +160,7 @@ describe('table recreation', () => {
         expect(statements.join('\n')).toContain(`__new_${table}`);
 
         sqlite.run('PRAGMA foreign_keys = OFF');
-        await applyMigrations(db, recreationBundle(statements));
+        await applyMigrations(db, withExtraMigration(statements));
         sqlite.run('PRAGMA foreign_keys = ON');
 
         expect(count(sqlite, '__drizzle_migrations')).toBe(migrations.journal.entries.length + 1);
