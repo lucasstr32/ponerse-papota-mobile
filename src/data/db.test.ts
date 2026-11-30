@@ -30,6 +30,10 @@ beforeEach(() => {
   jest.mocked(databaseDiagnostics).mockReturnValue({ sqliteVersion: '3.50.0' } as never);
 });
 
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 it('opens the database with WAL and foreign keys enabled', () => {
   expect(openDatabase()).toBeDefined();
 
