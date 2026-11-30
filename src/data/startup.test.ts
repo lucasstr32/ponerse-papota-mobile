@@ -2,7 +2,7 @@ import { generateSQLiteMigration } from 'drizzle-kit/api';
 
 import migrations from '@/data/migrations/migrations';
 import { seedStarterProgram } from '@/data/seed/starter-program';
-import { isForeignKeyViolation, prepareDatabase } from '@/data/startup';
+import { ForeignKeyViolationError, isForeignKeyViolation, prepareDatabase } from '@/data/startup';
 import {
   applyMigrations,
   createTestDatabase,
@@ -120,6 +120,8 @@ describe('prepareDatabase', () => {
       (e: unknown) => e,
     );
     expect(isForeignKeyViolation(error)).toBe(true);
+    // One row per broken key: the orphan row points at two missing exercises.
+    expect((error as ForeignKeyViolationError).violations).toBe(2);
     expect((error as Error).message).toContain('foreign key');
     expect(scalar('PRAGMA foreign_keys')).toBe(1);
     expect(rows('SELECT * FROM app_meta')).toEqual([]);
@@ -147,9 +149,22 @@ describe('prepareDatabase', () => {
   it('passes on the error of the migrator, with the keys back on', async () => {
     const failure = new Error('migration exploded');
     await expect(prepareDatabase(testDb.db, () => Promise.reject(failure))).rejects.toBe(failure);
-    expect(isForeignKeyViolation(failure)).toBe(false);
     expect(scalar('PRAGMA foreign_keys')).toBe(1);
     expect(scalar("SELECT count(*) FROM sqlite_master WHERE type = 'table'")).toBe(0);
+  });
+});
+
+describe('isForeignKeyViolation', () => {
+  it('recognizes an error by its name', () => {
+    const error = new Error('anything');
+    error.name = 'ForeignKeyViolationError';
+    expect(isForeignKeyViolation(error)).toBe(true);
+  });
+
+  it('rejects an error with another name', () => {
+    const error = new Error('anything');
+    error.name = 'OtherError';
+    expect(isForeignKeyViolation(error)).toBe(false);
   });
 });
 
