@@ -1,5 +1,14 @@
-import { CATALOG_RELEASES, CATALOG_VERSION } from '@/data/seed/catalog';
+import { eq } from 'drizzle-orm';
+
 import { alternativeRow, exerciseRow } from '@/data/rows';
+import { alternatives, appMeta, exercises } from '@/data/schema';
+import {
+  CATALOG_RELEASES,
+  CATALOG_VERSION,
+  seedCatalog,
+  type CatalogRelease,
+} from '@/data/seed/catalog';
+import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 
 // The oracle is written in the vocabulary of the catalog document and translated to the
 // codes of the schema by these maps, so a typo in the data and in the oracle cannot match.
@@ -256,5 +265,139 @@ describe('the alternatives data', () => {
     const positions = first.alternatives.map((p) => `${p.exerciseId}@${p.position}`);
     expect(new Set(pairs).size).toBe(46);
     expect(new Set(positions).size).toBe(46);
+  });
+});
+
+describe('seedCatalog', () => {
+  let testDb: TestDatabase;
+
+  beforeEach(async () => {
+    testDb = await createTestDatabase();
+  });
+
+  afterEach(() => {
+    testDb.close();
+  });
+
+  const byId = <T extends { id: string }>(rows: T[]) =>
+    [...rows].sort((a, b) => a.id.localeCompare(b.id));
+  const byPair = <T extends { exerciseId: string; alternativeId: string }>(rows: T[]) =>
+    [...rows].sort((a, b) =>
+      `${a.exerciseId}>${a.alternativeId}`.localeCompare(`${b.exerciseId}>${b.alternativeId}`),
+    );
+
+  function stored() {
+    const { db } = testDb;
+    return {
+      exercises: byId(db.select().from(exercises).all()),
+      alternatives: byPair(db.select().from(alternatives).all()),
+      version: db.select().from(appMeta).where(eq(appMeta.key, 'catalog_version')).get()?.value,
+    };
+  }
+
+  const second: CatalogRelease = {
+    version: 2,
+    exercises: [{ ...first.exercises[0]!, id: 'extra', name: 'Extra' }],
+    alternatives: [{ exerciseId: 'bp', alternativeId: 'extra', position: 0 }],
+  };
+
+  it('seeds an empty database with the catalog and its version', () => {
+    seedCatalog(testDb.db);
+    const rows = stored();
+    expect(rows.exercises).toEqual(byId([...first.exercises]));
+    expect(rows.alternatives).toEqual(byPair([...first.alternatives]));
+    expect(rows.exercises).toHaveLength(90);
+    expect(rows.alternatives).toHaveLength(46);
+    expect(rows.version).toBe('1');
+  });
+
+  it('does nothing on a second run', () => {
+    seedCatalog(testDb.db);
+    const before = stored();
+    seedCatalog(testDb.db);
+    expect(stored()).toEqual(before);
+  });
+
+  it('does not bring back an exercise the user deleted', () => {
+    seedCatalog(testDb.db);
+    testDb.db.delete(exercises).where(eq(exercises.id, 'cmj')).run();
+    seedCatalog(testDb.db);
+    const rows = stored();
+    expect(rows.exercises.map((e) => e.id)).not.toContain('cmj');
+    expect(rows.exercises).toHaveLength(89);
+    expect(rows.alternatives.filter((a) => a.alternativeId === 'cmj')).toEqual([]);
+    expect(rows.alternatives).toHaveLength(45);
+  });
+
+  it('keeps what the user edited', () => {
+    seedCatalog(testDb.db);
+    testDb.db.update(exercises).set({ increment: 1.25 }).where(eq(exercises.id, 'bp')).run();
+    testDb.db.update(exercises).set({ archived: true }).where(eq(exercises.id, 'sq')).run();
+    seedCatalog(testDb.db);
+    const rows = stored();
+    expect(rows.exercises.find((e) => e.id === 'bp')?.increment).toBe(1.25);
+    expect(rows.exercises.find((e) => e.id === 'sq')?.archived).toBe(true);
+  });
+
+  it('adds only what a newer release brings', () => {
+    seedCatalog(testDb.db);
+    seedCatalog(testDb.db, [...CATALOG_RELEASES, second]);
+    const rows = stored();
+    expect(rows.exercises).toHaveLength(91);
+    expect(rows.alternatives).toHaveLength(47);
+    expect(rows.version).toBe('2');
+    seedCatalog(testDb.db, [...CATALOG_RELEASES, second]);
+    expect(stored()).toEqual(rows);
+  });
+
+  it('applies every pending release in order on a fresh database', () => {
+    const third: CatalogRelease = {
+      version: 3,
+      exercises: [{ ...first.exercises[0]!, id: 'more', name: 'More' }],
+      alternatives: [{ exerciseId: 'extra', alternativeId: 'more', position: 0 }],
+    };
+    seedCatalog(testDb.db, [third, second, ...CATALOG_RELEASES]);
+    expect(stored().exercises).toHaveLength(92);
+    expect(stored().version).toBe('3');
+  });
+
+  it('never lowers the version', () => {
+    testDb.db.insert(appMeta).values({ key: 'catalog_version', value: '3' }).run();
+    seedCatalog(testDb.db);
+    const rows = stored();
+    expect(rows.exercises).toEqual([]);
+    expect(rows.version).toBe('3');
+  });
+
+  it('throws on a corrupt version and inserts nothing', () => {
+    testDb.db.insert(appMeta).values({ key: 'catalog_version', value: 'x' }).run();
+    expect(() => seedCatalog(testDb.db)).toThrow();
+    expect(stored().exercises).toEqual([]);
+    expect(stored().version).toBe('x');
+  });
+
+  it('is atomic: a failing release leaves nothing behind', () => {
+    const broken: CatalogRelease = {
+      version: 1,
+      exercises: first.exercises,
+      alternatives: [{ exerciseId: 'bp', alternativeId: 'missing', position: 0 }],
+    };
+    expect(() => seedCatalog(testDb.db, [broken])).toThrow('FOREIGN KEY constraint failed');
+    const rows = stored();
+    expect(rows.exercises).toEqual([]);
+    expect(rows.alternatives).toEqual([]);
+    expect(rows.version).toBeUndefined();
+  });
+
+  it('keeps an exercise of the user that has the id of a catalog one', () => {
+    testDb.db
+      .insert(exercises)
+      .values({ ...first.exercises[0]!, name: 'Mi banca', isBase: false })
+      .run();
+    seedCatalog(testDb.db);
+    const bp = stored().exercises.find((e) => e.id === 'bp');
+    expect(bp?.name).toBe('Mi banca');
+    expect(bp?.isBase).toBe(false);
+    expect(stored().exercises).toHaveLength(90);
   });
 });

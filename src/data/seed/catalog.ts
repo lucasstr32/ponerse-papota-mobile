@@ -1,5 +1,9 @@
+import { eq } from 'drizzle-orm';
+import { z } from 'zod';
+
 import type { Equipment, MuscleGroup } from '@/data/enums';
-import type { exercises } from '@/data/schema';
+import type { AppDatabase } from '@/data/db';
+import { alternatives, appMeta, exercises } from '@/data/schema';
 
 type ExerciseValues = typeof exercises.$inferSelect;
 
@@ -195,3 +199,41 @@ export const CATALOG_VERSION = CATALOG_RELEASES.reduce(
   (latest, release) => Math.max(latest, release.version),
   0,
 );
+
+const VERSION_KEY = 'catalog_version';
+const storedVersion = z.string().regex(/^\d+$/);
+
+/**
+ * Adds the catalog releases newer than the version kept in `app_meta`, and moves that version
+ * up. Everything happens in one transaction, so a failure leaves nothing behind. A release is
+ * applied once: what the user deleted does not come back and what they edited is not touched.
+ * The version never goes down, and a version that is not a number throws. One statement per
+ * row keeps every statement under the variable limit of older SQLite versions.
+ */
+export function seedCatalog<R>(
+  db: AppDatabase<R>,
+  releases: readonly CatalogRelease[] = CATALOG_RELEASES,
+): void {
+  db.transaction((tx) => {
+    const row = tx.select().from(appMeta).where(eq(appMeta.key, VERSION_KEY)).get();
+    const current = row === undefined ? 0 : Number(storedVersion.parse(row.value));
+    const pending = releases
+      .filter((release) => release.version > current)
+      .sort((a, b) => a.version - b.version);
+    const latest = pending[pending.length - 1];
+    if (latest === undefined) return;
+    for (const release of pending) {
+      for (const exercise of release.exercises) {
+        tx.insert(exercises).values(exercise).onConflictDoNothing().run();
+      }
+      for (const pair of release.alternatives) {
+        tx.insert(alternatives).values(pair).onConflictDoNothing().run();
+      }
+    }
+    const value = String(latest.version);
+    tx.insert(appMeta)
+      .values({ key: VERSION_KEY, value })
+      .onConflictDoUpdate({ target: appMeta.key, set: { value } })
+      .run();
+  });
+}
