@@ -143,6 +143,10 @@ describe('prepareDatabase', () => {
       expect(scalar('PRAGMA foreign_keys')).toBe(1);
       expect(rows('SELECT * FROM app_meta')).toEqual([]);
       expect(scalar('SELECT count(*) FROM exercises')).toBe(0);
+      expect(scalar('SELECT count(*) FROM alternatives')).toBe(1);
+      expect(scalar('SELECT count(*) FROM __drizzle_migrations')).toBe(
+        ghost.journal.entries.length,
+      );
     }
   });
 
