@@ -3,6 +3,20 @@ import { sql } from 'drizzle-orm';
 import type { AppDatabase } from '@/data/db';
 import { seedCatalog } from '@/data/seed/catalog';
 
+/** The migrations left rows that break a foreign key; opening the app again cannot fix it. */
+export class ForeignKeyViolationError extends Error {
+  override readonly name = 'ForeignKeyViolationError';
+
+  constructor(readonly violations: number) {
+    super(`The migrations left ${violations} foreign key violation(s)`);
+  }
+}
+
+/** By name, so it holds even if the class is transpiled. */
+export function isForeignKeyViolation(error: unknown): error is ForeignKeyViolationError {
+  return error instanceof Error && error.name === 'ForeignKeyViolationError';
+}
+
 /**
  * Brings the database to the shape of the app: migrates with foreign keys off, checks that
  * the migrations left no violation, turns the keys back on and seeds the catalog.
@@ -23,7 +37,7 @@ export async function prepareDatabase<R>(
     await runMigrations();
     const violations = db.all(sql`PRAGMA foreign_key_check`);
     if (violations.length > 0) {
-      throw new Error(`The migrations left ${violations.length} foreign key violation(s)`);
+      throw new ForeignKeyViolationError(violations.length);
     }
   } finally {
     db.run(sql`PRAGMA foreign_keys = ON`);

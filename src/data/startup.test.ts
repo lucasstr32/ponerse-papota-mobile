@@ -2,7 +2,7 @@ import { generateSQLiteMigration } from 'drizzle-kit/api';
 
 import migrations from '@/data/migrations/migrations';
 import { seedStarterProgram } from '@/data/seed/starter-program';
-import { prepareDatabase } from '@/data/startup';
+import { isForeignKeyViolation, prepareDatabase } from '@/data/startup';
 import {
   applyMigrations,
   createTestDatabase,
@@ -115,15 +115,39 @@ describe('prepareDatabase', () => {
     const ghost = withExtraMigration([
       "INSERT INTO alternatives (exercise_id, alternative_id, position) VALUES ('ghost', 'phantom', 0)",
     ]);
-    await expect(open(ghost)).rejects.toThrow('foreign key');
+    const error: unknown = await open(ghost).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(isForeignKeyViolation(error)).toBe(true);
+    expect((error as Error).message).toContain('foreign key');
     expect(scalar('PRAGMA foreign_keys')).toBe(1);
     expect(rows('SELECT * FROM app_meta')).toEqual([]);
     expect(scalar('SELECT count(*) FROM exercises')).toBe(0);
   });
 
+  it('fails again on every later opening', async () => {
+    // The ghost migration stays registered and its orphan row stays in place, so opening the
+    // app again cannot fix it: the way out is to export the data, not to retry.
+    const ghost = withExtraMigration([
+      "INSERT INTO alternatives (exercise_id, alternative_id, position) VALUES ('ghost', 'phantom', 0)",
+    ]);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const error: unknown = await open(ghost).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      expect(isForeignKeyViolation(error)).toBe(true);
+      expect(scalar('PRAGMA foreign_keys')).toBe(1);
+      expect(rows('SELECT * FROM app_meta')).toEqual([]);
+      expect(scalar('SELECT count(*) FROM exercises')).toBe(0);
+    }
+  });
+
   it('passes on the error of the migrator, with the keys back on', async () => {
     const failure = new Error('migration exploded');
     await expect(prepareDatabase(testDb.db, () => Promise.reject(failure))).rejects.toBe(failure);
+    expect(isForeignKeyViolation(failure)).toBe(false);
     expect(scalar('PRAGMA foreign_keys')).toBe(1);
     expect(scalar("SELECT count(*) FROM sqlite_master WHERE type = 'table'")).toBe(0);
   });
