@@ -66,6 +66,7 @@ describe('startDatabase', () => {
     await expect(start()).rejects.toThrow('disk full');
     await expect(start()).resolves.toBeDefined();
     expect(prepareDatabase).toHaveBeenCalledTimes(2);
+    expect(openDatabaseSync).toHaveBeenCalledTimes(2);
   });
 
   it('logs the diagnostics in development only', async () => {
