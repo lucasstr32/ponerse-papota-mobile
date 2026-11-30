@@ -3,9 +3,10 @@ import { StyleSheet, Text, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase } from '@/data/db';
+import { isForeignKeyViolation } from '@/data/startup';
 import { strings } from '@/i18n';
 
-type Status = 'loading' | 'ready' | 'error';
+type Status = 'loading' | 'ready' | 'error' | 'integrity';
 
 interface DatabaseGateProps {
   /** Starts the database; the app one by default. */
@@ -24,8 +25,8 @@ export function DatabaseGate({ start = startDatabase, children }: DatabaseGatePr
       () => {
         if (!cancelled) setStatus('ready');
       },
-      () => {
-        if (!cancelled) setStatus('error');
+      (error: unknown) => {
+        if (!cancelled) setStatus(isForeignKeyViolation(error) ? 'integrity' : 'error');
       },
     );
     return () => {
@@ -38,9 +39,9 @@ export function DatabaseGate({ start = startDatabase, children }: DatabaseGatePr
   const color = dark ? '#F2F2F2' : '#1A1A1A';
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: dark ? '#121212' : '#FFFFFF' }]}>
-      {status === 'error' ? (
+      {status === 'error' || status === 'integrity' ? (
         <Text accessibilityRole="alert" style={[styles.message, { color }]}>
-          {strings.startup.error}
+          {status === 'integrity' ? strings.startup.integrityError : strings.startup.error}
         </Text>
       ) : (
         <Text style={[styles.message, { color }]}>{strings.startup.loading}</Text>

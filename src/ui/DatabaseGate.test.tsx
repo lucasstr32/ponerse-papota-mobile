@@ -3,6 +3,7 @@ import { Text } from 'react-native';
 
 import { DatabaseGate } from './DatabaseGate';
 
+import { ForeignKeyViolationError } from '@/data/startup';
 import { strings } from '@/i18n';
 
 // The gate takes the starter as a prop; this keeps the real database out of the test.
@@ -30,6 +31,19 @@ it('shows the error and no children when it fails', async () => {
   );
   expect(await screen.findByRole('alert')).toBeTruthy();
   expect(screen.getByText(strings.startup.error)).toBeTruthy();
+  expect(screen.queryByText('contenido')).toBeNull();
+  expect(screen.queryByText(strings.startup.loading)).toBeNull();
+});
+
+it('explains that reopening will not fix a broken database', async () => {
+  await render(
+    <DatabaseGate start={() => Promise.reject(new ForeignKeyViolationError(1))}>
+      {child()}
+    </DatabaseGate>,
+  );
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(screen.getByText(strings.startup.integrityError)).toBeTruthy();
+  expect(screen.queryByText(strings.startup.error)).toBeNull();
   expect(screen.queryByText('contenido')).toBeNull();
   expect(screen.queryByText(strings.startup.loading)).toBeNull();
 });

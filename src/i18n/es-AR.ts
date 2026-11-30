@@ -6,6 +6,8 @@ export const esAR = {
   startup: {
     loading: 'Preparando tus datos…',
     error: 'No se pudieron preparar tus datos. Cerrá la app y volvé a abrirla.',
+    integrityError:
+      'Encontramos un problema con tus datos después de actualizar la app. Volver a abrirla no lo soluciona. No la desinstales ni borres sus datos, así no se pierden.',
   },
   targetMessage: {
     free: 'Sin progresión automática',
