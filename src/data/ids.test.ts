@@ -28,6 +28,10 @@ describe('newId', () => {
     );
   });
 
+  it('keeps time order when the time gains a digit', () => {
+    expect(newId(35, () => 0) < newId(36, () => 0)).toBe(true);
+  });
+
   it('sorts by time', () => {
     assert(
       property(
