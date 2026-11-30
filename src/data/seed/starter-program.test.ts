@@ -13,6 +13,7 @@ import { seedCatalog } from '@/data/seed/catalog';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 import { newId } from '@/data/ids';
+import { toLocalIso } from '@/data/time';
 
 const NOW = new Date('2026-11-30T12:00:00.000Z');
 const AT = '2026-11-30T09:00:00.000-03:00';
@@ -290,7 +291,9 @@ describe('seedStarterProgram', () => {
       name: 'Torso / Pierna — 4 días',
       active: true,
     });
-    expect(rows[0]?.createdAt).toMatch(/^2026-11-30T\d\d:\d\d:\d\d\.000[-+]\d\d:\d\d$/);
+    const createdAt = rows[0]?.createdAt ?? '';
+    expect(createdAt).toBe(toLocalIso(NOW));
+    expect(Date.parse(createdAt)).toBe(NOW.getTime());
   });
 
   it('creates the four days with their weekday, in order', () => {
