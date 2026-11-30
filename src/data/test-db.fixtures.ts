@@ -66,6 +66,29 @@ export function bundleUpTo(count: number, bundle: MigrationBundle = migrations):
   };
 }
 
+/** The bundle plus one more migration made of `statements`, as a later release would add. */
+export function withExtraMigration(
+  statements: string[],
+  bundle: MigrationBundle = migrations,
+): MigrationBundle {
+  const last = bundle.journal.entries[bundle.journal.entries.length - 1];
+  if (!last) throw new Error('The migration journal has no entries');
+  return {
+    journal: {
+      entries: [
+        ...bundle.journal.entries,
+        { idx: last.idx + 1, when: last.when + 1000, tag: 'probe', breakpoints: true },
+      ],
+    },
+    migrations: {
+      ...bundle.migrations,
+      [`m${String(last.idx + 1).padStart(4, '0')}`]: statements.join(
+        '\n--> statement-breakpoint\n',
+      ),
+    },
+  };
+}
+
 export interface TestDatabase {
   db: ReturnType<typeof drizzle<typeof schema>>;
   sqlite: import('sql.js').Database;
