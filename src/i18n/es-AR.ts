@@ -3,6 +3,10 @@ export const esAR = {
     title: 'Gym Tracker',
     empty: 'Todavía no hay una rutina cargada.',
   },
+  startup: {
+    loading: 'Preparando tus datos…',
+    error: 'No se pudieron preparar tus datos. Cerrá la app y volvé a abrirla.',
+  },
   targetMessage: {
     free: 'Sin progresión automática',
     deloadWeek: {
