@@ -87,8 +87,11 @@ it('ignores a late failure from a previous start', async () => {
   await view.rerender(<DatabaseGate start={start2}>{child()}</DatabaseGate>);
   expect(await screen.findByText('contenido')).toBeTruthy();
 
-  await act(async () => reject1(new Error('late')));
+  const lateError = new Error('late');
+  const log = jest.mocked(console.error);
+  await act(async () => reject1(lateError));
 
+  expect(log).toHaveBeenCalledWith('[database]', lateError);
   expect(screen.getByText('contenido')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(start1).toHaveBeenCalledTimes(1);
