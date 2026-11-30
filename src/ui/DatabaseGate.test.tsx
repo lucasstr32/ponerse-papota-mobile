@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { DatabaseGate } from './DatabaseGate';
@@ -79,11 +79,34 @@ it('explains that reopening will not fix a broken database', async () => {
   expect(screen.queryByText(strings.startup.loading)).toBeNull();
 });
 
-it('starts only once and ignores a result that arrives after unmounting', async () => {
-  let resolve: () => void = () => undefined;
-  const start = jest.fn(() => new Promise<void>((done) => (resolve = done)));
-  const view = await render(<DatabaseGate start={start}>{child()}</DatabaseGate>);
-  await view.unmount();
-  resolve();
-  expect(start).toHaveBeenCalledTimes(1);
+it('ignores a late failure from a previous start', async () => {
+  let reject1: (error: Error) => void = () => undefined;
+  const start1 = jest.fn(() => new Promise<void>((_, fail) => (reject1 = fail)));
+  const start2 = jest.fn(() => Promise.resolve());
+  const view = await render(<DatabaseGate start={start1}>{child()}</DatabaseGate>);
+  await view.rerender(<DatabaseGate start={start2}>{child()}</DatabaseGate>);
+  expect(await screen.findByText('contenido')).toBeTruthy();
+
+  await act(async () => reject1(new Error('late')));
+
+  expect(screen.getByText('contenido')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(start1).toHaveBeenCalledTimes(1);
+  expect(start2).toHaveBeenCalledTimes(1);
+});
+
+it('ignores a late success from a previous start', async () => {
+  let resolve1: () => void = () => undefined;
+  const start1 = jest.fn(() => new Promise<void>((done) => (resolve1 = done)));
+  const start2 = jest.fn(() => Promise.reject(new Error('disk full')));
+  const view = await render(<DatabaseGate start={start1}>{child()}</DatabaseGate>);
+  await view.rerender(<DatabaseGate start={start2}>{child()}</DatabaseGate>);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+
+  await act(async () => resolve1());
+
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(screen.queryByText('contenido')).toBeNull();
+  expect(start1).toHaveBeenCalledTimes(1);
+  expect(start2).toHaveBeenCalledTimes(1);
 });
