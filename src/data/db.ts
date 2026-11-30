@@ -30,7 +30,13 @@ export function startDatabase(): Promise<ReturnType<typeof openDatabase>> {
     starting = (async () => {
       const db = openDatabase();
       await prepareDatabase(db, () => migrate(db, migrations));
-      if (__DEV__) console.info('[database]', databaseDiagnostics(db));
+      if (__DEV__) {
+        try {
+          console.info('[database]', databaseDiagnostics(db));
+        } catch (error) {
+          console.warn('[database] diagnostics failed', error);
+        }
+      }
       return db;
     })();
     starting.catch(() => {

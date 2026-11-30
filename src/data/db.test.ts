@@ -69,6 +69,20 @@ describe('startDatabase', () => {
     expect(openDatabaseSync).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a good startup when the diagnostics fail', async () => {
+    const { startDatabase: start } = freshModule();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failure = new Error('no julianday');
+    jest.mocked(databaseDiagnostics).mockImplementation(() => {
+      throw failure;
+    });
+
+    await expect(start()).resolves.toBeDefined();
+    expect(warn).toHaveBeenCalledWith('[database] diagnostics failed', failure);
+    await start();
+    expect(openDatabaseSync).toHaveBeenCalledTimes(1);
+  });
+
   it('logs the diagnostics in development only', async () => {
     const info = jest.mocked(console.info);
     await freshModule().startDatabase();
