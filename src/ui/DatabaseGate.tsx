@@ -26,6 +26,7 @@ export function DatabaseGate({ start = startDatabase, children }: DatabaseGatePr
         if (!cancelled) setStatus('ready');
       },
       (error: unknown) => {
+        if (__DEV__) console.error('[database]', error);
         if (!cancelled) setStatus(isForeignKeyViolation(error) ? 'integrity' : 'error');
       },
     );
