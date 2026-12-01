@@ -41,6 +41,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  expect(Alert.alert).not.toHaveBeenCalled();
   testDb.close();
   jest.restoreAllMocks();
 });
