@@ -118,6 +118,9 @@ export function BackupScreen({
     try {
       await yieldToUi();
       next = (await action()) ?? 'idle';
+    } catch (error) {
+      if (__DEV__) console.warn('[backup]', error);
+      show(text.unexpected, true);
     } finally {
       running.current = false;
       setPhase(next);

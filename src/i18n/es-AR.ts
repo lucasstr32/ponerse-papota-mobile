@@ -17,6 +17,7 @@ export const esAR = {
     title: 'Copias de seguridad',
     working: 'Un momento…',
     cancel: 'Cancelar',
+    unexpected: 'Algo salió mal. Probá de nuevo.',
     export: 'Exportar copia',
     saved: 'Copia guardada como {name}.',
     saveFailed: 'No se pudo guardar la copia. Probá con otra carpeta.',

@@ -160,6 +160,20 @@ describe('export', () => {
   });
 });
 
+describe('unexpected failures', () => {
+  it('shows a message and unlocks the screen when an action throws', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const before = state();
+    open.mockRejectedValue(new Error('boom'));
+    await renderScreen();
+    await press(text.import);
+    expect(await screen.findByText(text.unexpected)).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(button(text.import)).toBeEnabled();
+    expect(state()).toEqual(before);
+  });
+});
+
 describe('import errors', () => {
   it.each([
     ['too large', { status: 'tooLarge' } as const, 'tooLarge'],
