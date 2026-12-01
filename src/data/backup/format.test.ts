@@ -1,7 +1,18 @@
-import { assert, jsonValue, property, string } from 'fast-check';
+import {
+  assert,
+  constant,
+  constantFrom,
+  jsonValue,
+  oneof,
+  option,
+  property,
+  string,
+  tuple,
+} from 'fast-check';
 
 import { backupArb, minimalBackup } from '@/data/backup/backup.fixtures';
 import {
+  backupDocument,
   BACKUP_FORMAT,
   MAX_BACKUP_BYTES,
   parseBackup,
@@ -217,7 +228,77 @@ describe('integrity', () => {
   });
 });
 
+/** Every path (object keys and array indexes) to a node of the value, leaves and subtrees, without the root. */
+function pathsOf(value: unknown, prefix: (string | number)[] = []): (string | number)[][] {
+  if (typeof value !== 'object' || value === null) return [];
+  const keys: (string | number)[] = Array.isArray(value)
+    ? value.map((_, index) => index)
+    : Object.keys(value);
+  return keys.flatMap((key) => {
+    const path = [...prefix, key];
+    return [path, ...pathsOf((value as Record<string | number, unknown>)[key], path)];
+  });
+}
+
+/** A copy of the document with the node at `path` replaced, or removed when `replacement` is undefined. */
+function applyChange(doc: unknown, path: (string | number)[], replacement: unknown): unknown {
+  const copy = structuredClone(doc);
+  let parent = copy as Record<string | number, unknown>;
+  for (const key of path.slice(0, -1)) parent = parent[key] as Record<string | number, unknown>;
+  const last = path[path.length - 1]!;
+  if (replacement !== undefined) {
+    parent[last] = replacement;
+  } else if (Array.isArray(parent)) {
+    parent.splice(last as number, 1);
+  } else {
+    delete parent[last];
+  }
+  return copy;
+}
+
+const ERROR_CODES = ['tooLarge', 'notJson', 'notABackup', 'newerVersion', 'invalid'];
+
 describe('parseBackup never throws', () => {
+  it('on a valid backup with one part replaced or removed', () => {
+    const changedBackup = oneof(constant(minimalBackup()), backupArb).chain((doc) =>
+      tuple(
+        constant(doc),
+        constantFrom(...pathsOf(doc)),
+        option(jsonValue(), { nil: undefined, freq: 4 }),
+      ),
+    );
+    let reachedSchema = 0;
+    assert(
+      property(changedBackup, ([doc, path, replacement]) => {
+        const result = parseBackup(JSON.stringify(applyChange(doc, path, replacement)));
+        expect(typeof result.ok).toBe('boolean');
+        if (!result.ok) {
+          expect(ERROR_CODES).toContain(result.error);
+          expect(Array.isArray(result.issues)).toBe(true);
+          expect(result.issues.every((issue) => typeof issue === 'string')).toBe(true);
+        }
+        if (result.ok || result.error === 'invalid') reachedSchema += 1;
+      }),
+      { numRuns: 200 },
+    );
+    expect(reachedSchema).toBeGreaterThan(100);
+  });
+
+  it('returns invalid if the schema itself throws', () => {
+    const spy = jest.spyOn(backupDocument, 'safeParse').mockImplementation(() => {
+      throw new Error('boom');
+    });
+    try {
+      expect(parseBackup(serializeBackup(minimalBackup()))).toEqual({
+        ok: false,
+        error: 'invalid',
+        issues: [],
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('on any JSON value or any text', () => {
     assert(
       property(jsonValue(), (value) => {
