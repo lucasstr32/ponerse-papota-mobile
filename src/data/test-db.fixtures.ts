@@ -112,6 +112,32 @@ export async function applyMigrations(
   await migrateWithBundle(db as unknown as ExpoSQLiteDatabase<typeof schema>, bundle);
 }
 
+/** Primary key of each table, in the order the dump sorts by. */
+const DUMP_ORDER: Record<string, string> = {
+  adjustment_logs: 'id',
+  alternatives: 'exercise_id, alternative_id',
+  app_meta: 'key',
+  blocks: 'id',
+  days: 'id',
+  entries: 'id',
+  exercises: 'id',
+  goals: 'id',
+  programs: 'id',
+  sessions: 'id',
+  set_logs: 'id',
+  slots: 'uid',
+};
+
+/** Every row of the 12 tables as the database stores it, sorted by primary key, not by rowid. */
+export function dumpTables(sqlite: import('sql.js').Database): Record<string, unknown[][]> {
+  return Object.fromEntries(
+    Object.entries(DUMP_ORDER).map(([table, order]) => [
+      table,
+      sqlite.exec(`SELECT * FROM ${table} ORDER BY ${order}`)[0]?.values ?? [],
+    ]),
+  );
+}
+
 /** An in-memory SQLite database with foreign keys on, for data layer tests. */
 export async function createTestDatabase({
   migrate = true,
