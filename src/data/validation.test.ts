@@ -44,7 +44,7 @@ describe('localDateTime', () => {
     expect(localDateTime.safeParse('2026-11-28T18:30:00.000Z').success).toBe(false);
     expect(localDateTime.safeParse('2026-13-01T10:00:00.000-03:00').success).toBe(false);
     expect(localDateTime.safeParse('2026-02-30T10:00:00.000-03:00').success).toBe(false);
-    expect(localDateTime.safeParse('2026-11-28T18:30:00').success).toBe(false);
+    expect(localDateTime.safeParse('2026-11-28T18:30:00.000').success).toBe(false);
   });
 });
 
