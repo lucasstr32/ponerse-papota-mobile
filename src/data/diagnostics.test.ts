@@ -1,4 +1,5 @@
 import { databaseDiagnostics } from '@/data/diagnostics';
+import migrations from '@/data/migrations/migrations';
 import { prepareDatabase } from '@/data/startup';
 import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
 
@@ -24,7 +25,7 @@ describe('databaseDiagnostics', () => {
     expect({ ...report, sqliteVersion: '' }).toEqual({
       sqliteVersion: '',
       foreignKeys: true,
-      migrations: 2,
+      migrations: migrations.journal.entries.length,
       exercises: 90,
       alternatives: 46,
       instantOrder: true,
