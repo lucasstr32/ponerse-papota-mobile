@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -25,6 +25,7 @@ export function DatabaseGate({ start = startDatabase, rescue, children }: Databa
   const [status, setStatus] = useState<Status>('loading');
   const [saving, setSaving] = useState(false);
   const [rescueMessage, setRescueMessage] = useState('');
+  const running = useRef(false);
   const colors = useThemeColors();
 
   useEffect(() => {
@@ -46,7 +47,8 @@ export function DatabaseGate({ start = startDatabase, rescue, children }: Databa
   if (status === 'ready') return <>{children}</>;
 
   async function exportRescue() {
-    if (!rescue) return;
+    if (!rescue || running.current) return;
+    running.current = true;
     setSaving(true);
     setRescueMessage('');
     let message: string = strings.startup.rescueFailed;
@@ -61,6 +63,7 @@ export function DatabaseGate({ start = startDatabase, rescue, children }: Databa
       // The failure message stays.
     }
     setRescueMessage(message);
+    running.current = false;
     setSaving(false);
   }
 
