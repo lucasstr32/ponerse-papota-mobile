@@ -239,6 +239,35 @@ describe('mergeSessions', () => {
     expect(dumpTables(testDb.sqlite)).toEqual(before);
   });
 
+  it.each([
+    [
+      'entry',
+      (doc: BackupDocument) => {
+        doc.entries[0] = { ...doc.entries[0]!, id: 'en1' };
+        doc.setLogs[0] = { ...doc.setLogs[0]!, entryId: 'en1' };
+      },
+    ],
+    [
+      'set',
+      (doc: BackupDocument) => {
+        doc.setLogs[0] = { ...doc.setLogs[0]!, id: 'st1' };
+      },
+    ],
+    [
+      'adjustment',
+      (doc: BackupDocument) => {
+        doc.adjustments[0] = { ...doc.adjustments[0]!, id: 'a1' };
+      },
+    ],
+  ])('writes nothing when a %s id of another session already exists', (_name, clash) => {
+    replaceAll(testDb.db, validated(minimalBackup()));
+    const before = dumpTables(testDb.sqlite);
+    const incoming = secondSession();
+    clash(incoming);
+    expect(() => mergeSessions(testDb.db, validated(incoming))).toThrow();
+    expect(dumpTables(testDb.sqlite)).toEqual(before);
+  });
+
   it('gives the numbers the preview announced, and previewing writes nothing', async () => {
     await assert(
       asyncProperty(backupArb, backupArb, async (localDoc, incomingDoc) => {
