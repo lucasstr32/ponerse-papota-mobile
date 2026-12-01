@@ -2,6 +2,7 @@ export const esAR = {
   home: {
     title: 'Gym Tracker',
     empty: 'Todavía no hay una rutina cargada.',
+    backupLink: 'Copias de seguridad',
   },
   startup: {
     loading: 'Preparando tus datos…',
