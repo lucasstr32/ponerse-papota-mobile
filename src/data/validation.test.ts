@@ -1,6 +1,7 @@
-import { assert, integer, property, stringMatching, uniqueArray } from 'fast-check';
+import { assert, date, integer, property, stringMatching, uniqueArray } from 'fast-check';
 
 import { ENUMS_MATCH_DOMAIN } from '@/data/enums';
+import { toLocalIso } from '@/data/time';
 import {
   exerciseId,
   increment,
@@ -17,14 +18,33 @@ const idArb = stringMatching(/^[a-z][a-z0-9-]{0,39}$/);
 describe('localDateTime', () => {
   it('accepts a numeric offset', () => {
     expect(localDateTime.safeParse('2026-11-28T18:30:00.000-03:00').success).toBe(true);
-    expect(localDateTime.safeParse('2026-11-28T18:30:00+05:30').success).toBe(true);
+    expect(localDateTime.safeParse('2026-11-28T18:30:00.000+05:30').success).toBe(true);
+  });
+
+  it('requires exactly 3 decimals', () => {
+    expect(localDateTime.safeParse('2026-11-28T18:30:00+05:30').success).toBe(false);
+    expect(localDateTime.safeParse('2026-11-28T18:30:00.5+05:30').success).toBe(false);
+    expect(localDateTime.safeParse('2026-11-28T18:30:00.1234+05:30').success).toBe(false);
+  });
+
+  it('accepts whatever toLocalIso produces', () => {
+    assert(
+      property(
+        date({
+          min: new Date('1970-01-01T00:00:00Z'),
+          max: new Date('2100-01-01T00:00:00Z'),
+          noInvalidDate: true,
+        }),
+        (d) => localDateTime.safeParse(toLocalIso(d)).success,
+      ),
+    );
   });
 
   it('rejects Z, an invalid date and a missing offset', () => {
     expect(localDateTime.safeParse('2026-11-28T18:30:00.000Z').success).toBe(false);
     expect(localDateTime.safeParse('2026-13-01T10:00:00.000-03:00').success).toBe(false);
     expect(localDateTime.safeParse('2026-02-30T10:00:00.000-03:00').success).toBe(false);
-    expect(localDateTime.safeParse('2026-11-28T18:30:00').success).toBe(false);
+    expect(localDateTime.safeParse('2026-11-28T18:30:00.000').success).toBe(false);
   });
 });
 
