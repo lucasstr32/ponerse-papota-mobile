@@ -12,6 +12,65 @@ export const esAR = {
     rescueSaved: 'Copia guardada como {name}. Guardala: tiene todos tus datos.',
     rescueFailed: 'No se pudo guardar la copia. Probá con otra carpeta.',
   },
+  backup: {
+    title: 'Copias de seguridad',
+    working: 'Un momento…',
+    cancel: 'Cancelar',
+    export: 'Exportar copia',
+    saved: 'Copia guardada como {name}.',
+    saveFailed: 'No se pudo guardar la copia. Probá con otra carpeta.',
+    import: 'Importar copia',
+    errors: {
+      tooLarge: 'El archivo pesa más de 20 MB. Tus datos no cambiaron.',
+      notJson: 'El archivo no es una copia válida o está dañado. Tus datos no cambiaron.',
+      invalid: 'El archivo no es una copia válida o está dañado. Tus datos no cambiaron.',
+      notABackup: 'El archivo no es una copia de Gym Tracker. Tus datos no cambiaron.',
+      newerVersion:
+        'La copia es de una versión más nueva de la app. Actualizala para importarla. Tus datos no cambiaron.',
+      readFailed: 'No se pudo leer el archivo. Tus datos no cambiaron.',
+    },
+    preview: {
+      date: 'Copia del {date}',
+      exercises: 'Ejercicios: {total} ({custom} propios)',
+      programs: 'Programas: {total}',
+      activeProgram: 'Programa activo: {name}',
+      sessions: 'Sesiones: {total}',
+      range: 'Desde {first} hasta {last}',
+      goals: 'Objetivos: {goals}',
+      adjustments: 'Ajustes: {adjustments}',
+    },
+    merge: {
+      title: 'Fusionar sesiones',
+      hint: 'Suma las sesiones que no tenés, sin cambiar tu rutina.',
+      add: 'Sesiones nuevas: {add}',
+      skipped: 'Ya las tenés: {skipped}',
+      exercises: 'Ejercicios nuevos: {exercises}',
+    },
+    replace: {
+      title: 'Reemplazar todo',
+      warning:
+        'Se borran todos tus datos actuales (rutinas, sesiones, objetivos y ejercicios propios) y se reemplazan por los de la copia.',
+      confirm: 'Sí, reemplazar todo',
+    },
+    restored: 'Copia restaurada.',
+    merged:
+      'Fusión lista. Sesiones nuevas: {added}. Ya las tenías: {skipped}. Ejercicios nuevos: {exercises}.',
+    importFailed: 'No se pudo importar la copia. Tus datos no cambiaron.',
+    wipe: {
+      title: 'Borrar todos los datos',
+      warning:
+        'Se borran tus rutinas, sesiones, objetivos y ejercicios propios. No se puede deshacer. Si querés conservarlos, exportá una copia antes.',
+      confirm: 'Sí, borrar todo',
+      done: 'Se borraron todos los datos.',
+      failed: 'No se pudieron borrar los datos. No se cambió nada.',
+    },
+    dev: {
+      title: 'Desarrollo',
+      loadSample: 'Cargar datos de prueba (borra todo)',
+      loadLarge: 'Cargar historial grande (borra todo)',
+      probe: 'Probar rollback',
+    },
+  },
   targetMessage: {
     free: 'Sin progresión automática',
     deloadWeek: {
