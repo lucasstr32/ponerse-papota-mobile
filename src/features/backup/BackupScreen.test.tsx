@@ -339,6 +339,15 @@ describe('wipe all data', () => {
     expect(state()).toEqual(before);
   });
 
+  it('hides the last message when asking to wipe', async () => {
+    save.mockResolvedValue({ status: 'saved', name: 'a.gymbackup' });
+    await renderScreen();
+    await press(text.export);
+    expect(await screen.findByText(/Copia guardada/)).toBeTruthy();
+    await press(text.wipe.title);
+    expect(screen.queryByText(/Copia guardada/)).toBeNull();
+  });
+
   it('keeps export and import visible but disabled while the panel is open', async () => {
     await renderScreen();
     await press(text.wipe.title);

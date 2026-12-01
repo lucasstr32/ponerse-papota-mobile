@@ -266,7 +266,10 @@ export function BackupScreen({
           <Button
             label={text.wipe.title}
             variant="danger"
-            onPress={() => setPhase('confirmWipe')}
+            onPress={() => {
+              setMessage(null);
+              setPhase('confirmWipe');
+            }}
             disabled={locked}
           />
         </View>
