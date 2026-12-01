@@ -4,7 +4,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase } from '@/data/db';
 import { isForeignKeyViolation } from '@/data/startup';
+import type { SaveResult } from '@/features/backup/files';
 import { strings } from '@/i18n';
+import { fill } from '@/i18n/target-message';
+import { Button } from '@/ui/Button';
 import { useThemeColors } from '@/ui/theme';
 
 type Status = 'loading' | 'ready' | 'error' | 'integrity';
@@ -12,12 +15,16 @@ type Status = 'loading' | 'ready' | 'error' | 'integrity';
 interface DatabaseGateProps {
   /** Starts the database; the app one by default. */
   start?: () => Promise<unknown>;
+  /** Saves a copy of the data; offered only when the database fails its integrity check. */
+  rescue?: () => Promise<SaveResult>;
   children: ReactNode;
 }
 
 /** Shows its children only once the database is migrated and seeded. */
-export function DatabaseGate({ start = startDatabase, children }: DatabaseGateProps) {
+export function DatabaseGate({ start = startDatabase, rescue, children }: DatabaseGateProps) {
   const [status, setStatus] = useState<Status>('loading');
+  const [saving, setSaving] = useState(false);
+  const [rescueMessage, setRescueMessage] = useState('');
   const colors = useThemeColors();
 
   useEffect(() => {
@@ -38,6 +45,25 @@ export function DatabaseGate({ start = startDatabase, children }: DatabaseGatePr
 
   if (status === 'ready') return <>{children}</>;
 
+  async function exportRescue() {
+    if (!rescue) return;
+    setSaving(true);
+    setRescueMessage('');
+    let message: string = strings.startup.rescueFailed;
+    try {
+      const result = await rescue();
+      if (result.status === 'saved') {
+        message = fill(strings.startup.rescueSaved, { name: result.name });
+      } else if (result.status === 'canceled') {
+        message = '';
+      }
+    } catch {
+      // The failure message stays.
+    }
+    setRescueMessage(message);
+    setSaving(false);
+  }
+
   const color = colors.text;
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -48,11 +74,25 @@ export function DatabaseGate({ start = startDatabase, children }: DatabaseGatePr
       ) : (
         <Text style={[styles.message, { color }]}>{strings.startup.loading}</Text>
       )}
+      {status === 'integrity' && rescue ? (
+        <>
+          <Button
+            label={strings.startup.rescue}
+            onPress={() => void exportRescue()}
+            disabled={saving}
+            busy={saving}
+          />
+          <Text accessibilityLiveRegion="polite" style={[styles.message, styles.result, { color }]}>
+            {rescueMessage}
+          </Text>
+        </>
+      ) : null}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
   message: { fontSize: 16, textAlign: 'center' },
+  result: { minHeight: 24 },
 });

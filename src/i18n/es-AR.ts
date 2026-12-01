@@ -8,6 +8,9 @@ export const esAR = {
     error: 'No se pudieron preparar tus datos. Cerrá la app y volvé a abrirla.',
     integrityError:
       'Encontramos un problema con tus datos después de actualizar la app. Volver a abrirla no lo soluciona. No la desinstalés ni borrés sus datos para no perderlos.',
+    rescue: 'Exportar copia de rescate',
+    rescueSaved: 'Copia guardada como {name}. Guardala: tiene todos tus datos.',
+    rescueFailed: 'No se pudo guardar la copia. Probá con otra carpeta.',
   },
   targetMessage: {
     free: 'Sin progresión automática',

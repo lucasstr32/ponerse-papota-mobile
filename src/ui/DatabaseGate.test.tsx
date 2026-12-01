@@ -1,9 +1,10 @@
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import { DatabaseGate } from './DatabaseGate';
 
 import { ForeignKeyViolationError } from '@/data/startup';
+import type { SaveResult } from '@/features/backup/files';
 import { strings } from '@/i18n';
 
 // The gate takes the starter as a prop; this keeps the real database out of the test.
@@ -77,6 +78,73 @@ it('explains that reopening will not fix a broken database', async () => {
   expect(screen.queryByText(strings.startup.error)).toBeNull();
   expect(screen.queryByText('contenido')).toBeNull();
   expect(screen.queryByText(strings.startup.loading)).toBeNull();
+});
+
+describe('rescue copy', () => {
+  const integrityStart = () => Promise.reject(new ForeignKeyViolationError(1));
+  const rescueLabel = strings.startup.rescue;
+
+  it('offers the copy when the integrity check fails, and shows the name once saved', async () => {
+    let finish: (result: SaveResult) => void = () => undefined;
+    const rescue = jest.fn(() => new Promise<SaveResult>((done) => (finish = done)));
+    await render(
+      <DatabaseGate start={integrityStart} rescue={rescue}>
+        {child()}
+      </DatabaseGate>,
+    );
+    const button = await screen.findByRole('button', { name: rescueLabel });
+    await fireEvent.press(button);
+    expect(rescue).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: rescueLabel })).toBeDisabled();
+    expect(screen.getByRole('button', { name: rescueLabel })).toBeBusy();
+
+    await act(async () => finish({ status: 'saved', name: 'copia.gymbackup' }));
+    expect(
+      screen.getByText(strings.startup.rescueSaved.replace('{name}', 'copia.gymbackup')),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: rescueLabel })).toBeEnabled();
+  });
+
+  it('shows nothing and enables the button again when the folder picker is canceled', async () => {
+    const rescue = jest.fn().mockResolvedValue({ status: 'canceled' });
+    await render(
+      <DatabaseGate start={integrityStart} rescue={rescue}>
+        {child()}
+      </DatabaseGate>,
+    );
+    await fireEvent.press(await screen.findByRole('button', { name: rescueLabel }));
+    expect(screen.getByRole('button', { name: rescueLabel })).toBeEnabled();
+    expect(screen.queryByText(strings.startup.rescueFailed)).toBeNull();
+    expect(screen.queryByText(/Copia guardada/)).toBeNull();
+  });
+
+  it('shows the error when saving fails', async () => {
+    const rescue = jest.fn().mockResolvedValue({ status: 'failed' });
+    await render(
+      <DatabaseGate start={integrityStart} rescue={rescue}>
+        {child()}
+      </DatabaseGate>,
+    );
+    await fireEvent.press(await screen.findByRole('button', { name: rescueLabel }));
+    expect(await screen.findByText(strings.startup.rescueFailed)).toBeTruthy();
+  });
+
+  it('has no button without a rescue function', async () => {
+    await render(<DatabaseGate start={integrityStart}>{child()}</DatabaseGate>);
+    expect(await screen.findByText(strings.startup.integrityError)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: rescueLabel })).toBeNull();
+  });
+
+  it('has no button for another startup error', async () => {
+    const rescue = jest.fn();
+    await render(
+      <DatabaseGate start={() => Promise.reject(new Error('disk full'))} rescue={rescue}>
+        {child()}
+      </DatabaseGate>,
+    );
+    expect(await screen.findByText(strings.startup.error)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: rescueLabel })).toBeNull();
+  });
 });
 
 it('ignores a late failure from a previous start', async () => {
