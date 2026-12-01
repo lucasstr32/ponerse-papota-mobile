@@ -14,7 +14,7 @@ import { backupArb, minimalBackup } from '@/data/backup/backup.fixtures';
 import {
   backupDocument,
   BACKUP_FORMAT,
-  MAX_BACKUP_BYTES,
+  MAX_BACKUP_CHARS,
   parseBackup,
   serializeBackup,
   type BackupDocument,
@@ -60,7 +60,7 @@ describe('parseBackup', () => {
 
 describe('error codes', () => {
   it('tooLarge for a text over the limit', () => {
-    expect(parseBackup('x'.repeat(MAX_BACKUP_BYTES + 1))).toEqual({
+    expect(parseBackup('x'.repeat(MAX_BACKUP_CHARS + 1))).toEqual({
       ok: false,
       error: 'tooLarge',
       issues: [],

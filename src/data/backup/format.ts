@@ -17,8 +17,11 @@ import { localDateTime } from '@/data/validation';
 
 export const BACKUP_FORMAT = 'gymtracker-backup';
 export const BACKUP_VERSION = 1;
-/** The largest backup text `parseBackup` looks at, counted in characters of the text. */
-export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
+/**
+ * The longest backup text parseBackup looks at, in UTF-16 characters of the string. The byte limit
+ * of the file is applied by the file layer, from the file size, before reading it.
+ */
+export const MAX_BACKUP_CHARS = 20 * 1024 * 1024;
 
 /** The most issues `parseBackup` reports, so a very broken file does not flood the caller. */
 const MAX_ISSUES = 20;
@@ -191,7 +194,7 @@ function fail(error: BackupError, issues: string[] = []): BackupParseResult {
  * schema and integrity. It never throws and never touches the database.
  */
 export function parseBackup(text: string): BackupParseResult {
-  if (text.length > MAX_BACKUP_BYTES) return fail('tooLarge');
+  if (text.length > MAX_BACKUP_CHARS) return fail('tooLarge');
 
   let value: unknown;
   try {
