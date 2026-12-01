@@ -11,8 +11,13 @@ import {
 } from 'fast-check';
 
 import { engineInfoArb } from '@/data/arbitraries.fixtures';
-import type { BackupDocument } from '@/data/backup/format';
-import { BACKUP_FORMAT, BACKUP_VERSION } from '@/data/backup/format';
+import {
+  BACKUP_FORMAT,
+  BACKUP_VERSION,
+  parseBackup,
+  type BackupDocument,
+  type ValidBackup,
+} from '@/data/backup/format';
 import {
   ADJUSTMENT_RULES,
   EQUIPMENT,
@@ -529,3 +534,42 @@ export const backupArb: Arbitrary<BackupDocument> = record({
     adjustments,
   };
 });
+
+const byKey =
+  <T>(keyOf: (row: T) => string) =>
+  (a: T, b: T): number => {
+    const left = keyOf(a);
+    const right = keyOf(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+  };
+
+/**
+ * The document with every table sorted by primary key, as `exportBackup` writes it, and without
+ * `exportedAt`. Ids in the fixtures are ASCII, so JS and SQLite agree on the order.
+ */
+export function sortedLikeExport(doc: BackupDocument): Omit<BackupDocument, 'exportedAt'> {
+  const { exportedAt: _exportedAt, ...rest } = doc;
+  return {
+    ...rest,
+    exercises: [...doc.exercises].sort(byKey((r) => r.id)),
+    alternatives: [...doc.alternatives].sort(
+      byKey((r) => `${r.exerciseId}\u0000${r.alternativeId}`),
+    ),
+    programs: [...doc.programs].sort(byKey((r) => r.id)),
+    blocks: [...doc.blocks].sort(byKey((r) => r.id)),
+    days: [...doc.days].sort(byKey((r) => r.id)),
+    slots: [...doc.slots].sort(byKey((r) => r.uid)),
+    goals: [...doc.goals].sort(byKey((r) => r.id)),
+    sessions: [...doc.sessions].sort(byKey((r) => r.id)),
+    entries: [...doc.entries].sort(byKey((r) => r.id)),
+    setLogs: [...doc.setLogs].sort(byKey((r) => r.id)),
+    adjustments: [...doc.adjustments].sort(byKey((r) => r.id)),
+  };
+}
+
+/** A backup that passed the parser; fails the test if it did not. */
+export function validated(doc: BackupDocument): ValidBackup {
+  const result = parseBackup(JSON.stringify(doc));
+  if (!result.ok) throw new Error(`The backup should be valid: ${result.issues.join('; ')}`);
+  return result.backup;
+}
