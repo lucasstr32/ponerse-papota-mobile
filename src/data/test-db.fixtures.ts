@@ -113,7 +113,7 @@ export async function applyMigrations(
 }
 
 /** Primary key of each table, in the order the dump sorts by. */
-const DUMP_ORDER: Record<string, string> = {
+export const DUMP_ORDER: Record<string, string> = {
   adjustment_logs: 'id',
   alternatives: 'exercise_id, alternative_id',
   app_meta: 'key',
