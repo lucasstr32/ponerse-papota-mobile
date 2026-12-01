@@ -1,17 +1,17 @@
-import { StyleSheet, Text, useColorScheme } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { strings } from '@/i18n';
+import { useThemeColors } from '@/ui/theme';
 
 export function HomeScreen() {
-  const dark = useColorScheme() === 'dark';
-  const color = dark ? '#F2F2F2' : '#1A1A1A';
+  const colors = useThemeColors();
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: dark ? '#121212' : '#FFFFFF' }]}>
-      <Text accessibilityRole="header" style={[styles.title, { color }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         {strings.home.title}
       </Text>
-      <Text style={{ color }}>{strings.home.empty}</Text>
+      <Text style={{ color: colors.text }}>{strings.home.empty}</Text>
     </SafeAreaView>
   );
 }

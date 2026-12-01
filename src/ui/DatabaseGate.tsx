@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, useColorScheme } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase } from '@/data/db';
 import { isForeignKeyViolation } from '@/data/startup';
 import { strings } from '@/i18n';
+import { useThemeColors } from '@/ui/theme';
 
 type Status = 'loading' | 'ready' | 'error' | 'integrity';
 
@@ -17,7 +18,7 @@ interface DatabaseGateProps {
 /** Shows its children only once the database is migrated and seeded. */
 export function DatabaseGate({ start = startDatabase, children }: DatabaseGateProps) {
   const [status, setStatus] = useState<Status>('loading');
-  const dark = useColorScheme() === 'dark';
+  const colors = useThemeColors();
 
   useEffect(() => {
     let cancelled = false;
@@ -37,9 +38,9 @@ export function DatabaseGate({ start = startDatabase, children }: DatabaseGatePr
 
   if (status === 'ready') return <>{children}</>;
 
-  const color = dark ? '#F2F2F2' : '#1A1A1A';
+  const color = colors.text;
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: dark ? '#121212' : '#FFFFFF' }]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {status === 'error' || status === 'integrity' ? (
         <Text accessibilityRole="alert" style={[styles.message, { color }]}>
           {status === 'integrity' ? strings.startup.integrityError : strings.startup.error}
