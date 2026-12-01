@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** ISO 8601 date and time with a numeric offset. `Z` is rejected: local time is what counts. */
 export const localDateTime = z.iso
-  .datetime({ offset: true })
+  .datetime({ offset: true, precision: 3 })
   .refine((value) => !value.endsWith('Z'), { message: 'Use a numeric offset, not Z' });
 
 /** Starts with a letter and is never numeric, so `Object.entries` keeps insertion order. */
