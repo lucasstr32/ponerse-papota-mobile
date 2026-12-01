@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { exportBackup } from '@/data/backup/export';
 import { parseBackup, serializeBackup, type ValidBackup } from '@/data/backup/format';
 import { mergeSessions, previewImport, replaceAll, type ImportPreview } from '@/data/backup/import';
+import { wipeAllData } from '@/data/backup/wipe';
 import { startDatabase, type AppDatabase } from '@/data/db';
 import {
   backupFileName,
@@ -149,6 +150,17 @@ export function BackupScreen({
     });
   }
 
+  function wipe() {
+    return run(async () => {
+      try {
+        wipeAllData(await database());
+        show(text.wipe.done);
+      } catch {
+        show(text.wipe.failed, true);
+      }
+    });
+  }
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -159,6 +171,12 @@ export function BackupScreen({
         <View style={styles.section}>
           <Button label={text.export} onPress={() => void exportCopy()} disabled={locked} />
           <Button label={text.import} onPress={() => void importCopy()} disabled={locked} />
+          <Button
+            label={text.wipe.title}
+            variant="danger"
+            onPress={() => setPhase('confirmWipe')}
+            disabled={locked}
+          />
         </View>
 
         {working ? <Text style={{ color: colors.muted }}>{text.working}</Text> : null}
@@ -209,6 +227,16 @@ export function BackupScreen({
             </Text>
             <Button label={text.replace.confirm} variant="danger" onPress={() => void replace()} />
             <Button label={text.cancel} variant="plain" onPress={() => setPhase('preview')} />
+          </View>
+        ) : null}
+
+        {phase === 'confirmWipe' ? (
+          <View style={styles.section}>
+            <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+              {text.wipe.warning}
+            </Text>
+            <Button label={text.wipe.confirm} variant="danger" onPress={() => void wipe()} />
+            <Button label={text.cancel} variant="plain" onPress={() => setPhase('idle')} />
           </View>
         ) : null}
       </ScrollView>

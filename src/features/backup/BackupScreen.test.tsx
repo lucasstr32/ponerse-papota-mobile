@@ -288,6 +288,66 @@ describe('replace everything', () => {
   });
 });
 
+describe('wipe all data', () => {
+  it('asks first, and the first press deletes nothing', async () => {
+    replaceAll(testDb.db, validated(minimalBackup()));
+    const before = state();
+    await renderScreen();
+    await press(text.wipe.title);
+    expect(screen.getByText(text.wipe.warning)).toBeTruthy();
+    expect(button(text.wipe.confirm)).toBeTruthy();
+    expect(state()).toEqual(before);
+  });
+
+  it('keeps export and import visible but disabled while the panel is open', async () => {
+    await renderScreen();
+    await press(text.wipe.title);
+    expect(button(text.export)).toBeDisabled();
+    expect(button(text.import)).toBeDisabled();
+    expect(button(text.wipe.title)).toBeDisabled();
+  });
+
+  it('closes the panel without changes when canceled', async () => {
+    replaceAll(testDb.db, validated(minimalBackup()));
+    const before = state();
+    await renderScreen();
+    await press(text.wipe.title);
+    await press(text.cancel);
+    expect(screen.queryByText(text.wipe.warning)).toBeNull();
+    expect(button(text.export)).toBeEnabled();
+    expect(state()).toEqual(before);
+  });
+
+  it('leaves the database as a fresh install once confirmed', async () => {
+    const fresh = await createTestDatabase({ migrate: false });
+    await prepareDatabase(fresh.db, () => applyMigrations(fresh.db));
+    const expected = dumpTables(fresh.sqlite);
+    fresh.close();
+
+    replaceAll(testDb.db, validated(minimalBackup()));
+    expect(state()).not.toEqual(expected);
+    await renderScreen();
+    await press(text.wipe.title);
+    await press(text.wipe.confirm);
+    expect(await screen.findByText(text.wipe.done)).toBeTruthy();
+    expect(state()).toEqual(expected);
+    expect(screen.queryByText(text.wipe.warning)).toBeNull();
+  });
+
+  it('reports a failure when the database refuses', async () => {
+    replaceAll(testDb.db, validated(minimalBackup()));
+    const before = state();
+    jest.spyOn(testDb.db, 'transaction').mockImplementation(() => {
+      throw new Error('disk full');
+    });
+    await renderScreen();
+    await press(text.wipe.title);
+    await press(text.wipe.confirm);
+    expect(await screen.findByText(text.wipe.failed)).toBeTruthy();
+    expect(state()).toEqual(before);
+  });
+});
+
 it('never uses a native dialog', async () => {
   save.mockResolvedValue({ status: 'saved', name: 'a.gymbackup' });
   await renderScreen();
