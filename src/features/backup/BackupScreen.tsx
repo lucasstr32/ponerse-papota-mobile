@@ -3,10 +3,18 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { exportBackup } from '@/data/backup/export';
-import { parseBackup, serializeBackup, type ValidBackup } from '@/data/backup/format';
+import { backupCounts, backupFingerprint } from '@/data/backup/fingerprint';
+import {
+  parseBackup,
+  serializeBackup,
+  type BackupDocument,
+  type ValidBackup,
+} from '@/data/backup/format';
 import { mergeSessions, previewImport, replaceAll, type ImportPreview } from '@/data/backup/import';
 import { wipeAllData } from '@/data/backup/wipe';
 import { startDatabase, type AppDatabase } from '@/data/db';
+import { newId } from '@/data/ids';
+import { loadDevSample, probeRollback } from '@/features/backup/dev-tools';
 import {
   backupFileName,
   openBackupText,
@@ -42,6 +50,39 @@ export interface BackupScreenProps {
     openBackupText: () => Promise<OpenResult>;
   };
   now?: () => Date;
+}
+
+function since(start: number): number {
+  return Math.round(performance.now() - start);
+}
+
+/** In development, logs what a backup holds (fingerprint and row counts) and how long it took. */
+function logBackup(action: string, doc: BackupDocument, ms: number, extra: object = {}) {
+  if (!__DEV__) return;
+  console.info('[backup]', {
+    action,
+    fingerprint: backupFingerprint(doc),
+    counts: backupCounts(doc),
+    ms,
+    ...extra,
+  });
+}
+
+/** Like `logBackup`, for the state the database is in now. It never throws. */
+function logState(
+  db: AppDatabase<unknown>,
+  at: Date,
+  action: string,
+  start: number,
+  extra: object = {},
+) {
+  if (!__DEV__) return;
+  const ms = since(start);
+  try {
+    logBackup(action, exportBackup(db, { now: at }), ms, extra);
+  } catch (error) {
+    console.warn('[backup] could not log', error);
+  }
 }
 
 /** Lets the screen paint "working" before a long synchronous job starts. */
@@ -85,19 +126,25 @@ export function BackupScreen({
 
   function exportCopy() {
     return run(async () => {
+      let doc: BackupDocument;
       let content: string;
       let name: string;
+      const start = performance.now();
       try {
         const date = now();
-        content = serializeBackup(exportBackup(await database(), { now: date }));
+        doc = exportBackup(await database(), { now: date });
+        content = serializeBackup(doc);
         name = backupFileName(date);
       } catch {
         show(text.saveFailed, true);
         return;
       }
+      const ms = since(start);
       const result = await files.saveBackupText(content, name);
-      if (result.status === 'saved') show(fill(text.saved, { name: result.name }));
-      else if (result.status === 'failed') show(text.saveFailed, true);
+      if (result.status === 'saved') {
+        show(fill(text.saved, { name: result.name }));
+        logBackup('export', doc, ms);
+      } else if (result.status === 'failed') show(text.saveFailed, true);
     });
   }
 
@@ -109,11 +156,13 @@ export function BackupScreen({
         show(importErrorText(opened.status === 'failed' ? 'readFailed' : 'tooLarge'), true);
         return;
       }
+      const start = performance.now();
       const parsed = parseBackup(opened.text);
       if (!parsed.ok) {
         show(importErrorText(parsed.error), true);
         return;
       }
+      logBackup('parse', parsed.backup, since(start), { chars: opened.text.length });
       try {
         const preview = previewImport(await database(), parsed.backup);
         setPending({ backup: parsed.backup, preview });
@@ -128,8 +177,12 @@ export function BackupScreen({
   function merge() {
     if (!pending) return;
     return run(async () => {
+      const start = performance.now();
       try {
-        show(mergeResultText(mergeSessions(await database(), pending.backup)));
+        const db = await database();
+        const result = mergeSessions(db, pending.backup);
+        show(mergeResultText(result));
+        logState(db, now(), 'merge', start, result);
       } catch {
         show(text.importFailed, true);
       }
@@ -140,9 +193,12 @@ export function BackupScreen({
   function replace() {
     if (!pending) return;
     return run(async () => {
+      const start = performance.now();
       try {
-        replaceAll(await database(), pending.backup);
+        const db = await database();
+        replaceAll(db, pending.backup);
         show(text.restored);
+        logState(db, now(), 'replace', start);
       } catch {
         show(text.importFailed, true);
       }
@@ -152,11 +208,44 @@ export function BackupScreen({
 
   function wipe() {
     return run(async () => {
+      const start = performance.now();
       try {
-        wipeAllData(await database());
+        const db = await database();
+        wipeAllData(db);
         show(text.wipe.done);
+        logState(db, now(), 'wipe', start);
       } catch {
         show(text.wipe.failed, true);
+      }
+    });
+  }
+
+  function loadSample(sessions: number) {
+    return run(async () => {
+      const start = performance.now();
+      try {
+        const db = await database();
+        loadDevSample(db, { now: now(), newId: () => newId(), sessions });
+        show(text.dev.loaded);
+        logState(db, now(), 'load', start);
+      } catch (error) {
+        console.warn('[backup]', error);
+        show(text.dev.failed, true);
+      }
+    });
+  }
+
+  function probe() {
+    return run(async () => {
+      const start = performance.now();
+      try {
+        const db = await database();
+        const result = probeRollback(db, now());
+        show(text.dev.probed);
+        logState(db, now(), 'probe', start, result);
+      } catch (error) {
+        console.warn('[backup]', error);
+        show(text.dev.failed, true);
       }
     });
   }
@@ -237,6 +326,27 @@ export function BackupScreen({
             </Text>
             <Button label={text.wipe.confirm} variant="danger" onPress={() => void wipe()} />
             <Button label={text.cancel} variant="plain" onPress={() => setPhase('idle')} />
+          </View>
+        ) : null}
+
+        {__DEV__ ? (
+          <View style={styles.section}>
+            <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+              {text.dev.title}
+            </Text>
+            <Button
+              label={text.dev.loadSample}
+              variant="danger"
+              onPress={() => void loadSample(6)}
+              disabled={locked}
+            />
+            <Button
+              label={text.dev.loadLarge}
+              variant="danger"
+              onPress={() => void loadSample(600)}
+              disabled={locked}
+            />
+            <Button label={text.dev.probe} onPress={() => void probe()} disabled={locked} />
           </View>
         ) : null}
       </ScrollView>

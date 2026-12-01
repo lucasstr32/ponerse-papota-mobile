@@ -28,6 +28,7 @@ const NOW = new Date(2026, 11, 1, 9, 5);
 let testDb: TestDatabase;
 let save: jest.Mock<Promise<SaveResult>, [string, string]>;
 let open: jest.Mock<Promise<OpenResult>, []>;
+let info: jest.SpyInstance;
 
 beforeEach(async () => {
   testDb = await createTestDatabase({ migrate: false });
@@ -35,6 +36,7 @@ beforeEach(async () => {
   save = jest.fn();
   open = jest.fn();
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -345,6 +347,93 @@ describe('wipe all data', () => {
     await press(text.wipe.confirm);
     expect(await screen.findByText(text.wipe.failed)).toBeTruthy();
     expect(state()).toEqual(before);
+  });
+});
+
+describe('development tools and logs', () => {
+  function logs(): Record<string, any>[] {
+    return info.mock.calls.filter((call) => call[0] === '[backup]').map((call) => call[1]);
+  }
+
+  function lastLog(action: string) {
+    return logs()
+      .filter((entry) => entry.action === action)
+      .at(-1)!;
+  }
+
+  it('shows no tools and logs nothing outside development', async () => {
+    const flags = globalThis as unknown as { __DEV__: boolean };
+    const previous = flags.__DEV__;
+    flags.__DEV__ = false;
+    try {
+      save.mockResolvedValue({ status: 'saved', name: 'a.gymbackup' });
+      await renderScreen();
+      expect(screen.queryByText(text.dev.title)).toBeNull();
+      expect(screen.queryByRole('button', { name: text.dev.loadSample })).toBeNull();
+      await press(text.export);
+      await screen.findByText(fill(text.saved, { name: 'a.gymbackup' }));
+      await press(text.wipe.title);
+      await press(text.wipe.confirm);
+      await screen.findByText(text.wipe.done);
+    } finally {
+      flags.__DEV__ = previous;
+    }
+    expect(info).not.toHaveBeenCalled();
+  });
+
+  it('loads the sample data and logs six sessions', async () => {
+    await renderScreen();
+    await press(text.dev.loadSample);
+    expect(await screen.findByText(text.dev.loaded)).toBeTruthy();
+    const entry = lastLog('load');
+    expect(entry.counts.sessions).toBe(6);
+    expect(entry.counts.programs).toBe(1);
+    expect(entry.fingerprint).toMatch(/^[0-9a-f]{16}$/);
+    expect(typeof entry.ms).toBe('number');
+    expect(withoutTime().sessions).toHaveLength(6);
+  });
+
+  it('keeps the same fingerprint after export, wipe and import with replace', async () => {
+    await renderScreen();
+    await press(text.dev.loadSample);
+    await screen.findByText(text.dev.loaded);
+    const fingerprintA = lastLog('load').fingerprint;
+    const afterLoad = state();
+
+    save.mockResolvedValue({ status: 'saved', name: 'a.gymbackup' });
+    await press(text.export);
+    await screen.findByText(fill(text.saved, { name: 'a.gymbackup' }));
+    expect(lastLog('export').fingerprint).toBe(fingerprintA);
+    const written = save.mock.calls[0]![0];
+
+    await press(text.wipe.title);
+    await press(text.wipe.confirm);
+    await screen.findByText(text.wipe.done);
+    expect(lastLog('wipe').fingerprint).not.toBe(fingerprintA);
+    expect(lastLog('wipe').counts.sessions).toBe(0);
+
+    await importText(written);
+    await screen.findByText(/^Copia del /);
+    expect(lastLog('parse').fingerprint).toBe(fingerprintA);
+    await press(text.replace.title);
+    await press(text.replace.confirm);
+    await screen.findByText(text.restored);
+    expect(lastLog('replace').fingerprint).toBe(fingerprintA);
+    expect(state()).toEqual(afterLoad);
+  });
+
+  it('logs the result of the rollback probe', async () => {
+    await renderScreen();
+    await press(text.dev.loadSample);
+    await screen.findByText(text.dev.loaded);
+    const fingerprintA = lastLog('load').fingerprint;
+    await press(text.dev.probe);
+    await screen.findByText(text.dev.probed);
+    expect(lastLog('probe')).toMatchObject({
+      replaceRolledBack: true,
+      wipeRolledBack: true,
+      fingerprint: fingerprintA,
+    });
   });
 });
 

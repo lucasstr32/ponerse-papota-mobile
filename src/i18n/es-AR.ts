@@ -69,6 +69,9 @@ export const esAR = {
       loadSample: 'Cargar datos de prueba (borra todo)',
       loadLarge: 'Cargar historial grande (borra todo)',
       probe: 'Probar rollback',
+      loaded: 'Datos de prueba cargados.',
+      probed: 'Prueba de rollback terminada. El resultado está en el log.',
+      failed: 'La herramienta de desarrollo falló. Mirá el log.',
     },
   },
   targetMessage: {
