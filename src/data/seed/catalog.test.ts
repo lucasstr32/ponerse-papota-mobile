@@ -6,6 +6,7 @@ import {
   CATALOG_RELEASES,
   CATALOG_VERSION,
   seedCatalog,
+  storedCatalogVersion,
   type CatalogRelease,
 } from '@/data/seed/catalog';
 import { createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
@@ -399,5 +400,32 @@ describe('seedCatalog', () => {
     expect(bp?.name).toBe('Mi banca');
     expect(bp?.isBase).toBe(false);
     expect(stored().exercises).toHaveLength(90);
+  });
+});
+
+describe('storedCatalogVersion', () => {
+  let testDb: TestDatabase;
+
+  beforeEach(async () => {
+    testDb = await createTestDatabase();
+  });
+
+  afterEach(() => {
+    testDb.close();
+  });
+
+  it('is 0 without a row', () => {
+    expect(storedCatalogVersion(testDb.db)).toBe(0);
+  });
+
+  it('reads the number kept in app_meta', () => {
+    testDb.db.insert(appMeta).values({ key: 'catalog_version', value: '3' }).run();
+    expect(storedCatalogVersion(testDb.db)).toBe(3);
+  });
+
+  it('is 0 for a value that is not a number, where seedCatalog throws', () => {
+    testDb.db.insert(appMeta).values({ key: 'catalog_version', value: 'x' }).run();
+    expect(storedCatalogVersion(testDb.db)).toBe(0);
+    expect(() => seedCatalog(testDb.db)).toThrow();
   });
 });

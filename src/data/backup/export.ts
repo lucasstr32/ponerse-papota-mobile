@@ -1,11 +1,10 @@
-import { asc, eq } from 'drizzle-orm';
+import { asc } from 'drizzle-orm';
 
 import type { AppDatabase } from '@/data/db';
 import { BACKUP_FORMAT, BACKUP_VERSION, type BackupDocument } from '@/data/backup/format';
 import {
   adjustmentLogs,
   alternatives,
-  appMeta,
   blocks,
   days,
   entries,
@@ -16,15 +15,8 @@ import {
   setLogs,
   slots,
 } from '@/data/schema';
+import { storedCatalogVersion } from '@/data/seed/catalog';
 import { toLocalIso } from '@/data/time';
-
-export const CATALOG_VERSION_KEY = 'catalog_version';
-
-/** The catalog version kept in `app_meta`, or 0 when it is missing or is not a number. */
-export function storedCatalogVersion<R>(db: AppDatabase<R>): number {
-  const row = db.select().from(appMeta).where(eq(appMeta.key, CATALOG_VERSION_KEY)).get();
-  return row !== undefined && /^\d+$/.test(row.value) ? Number(row.value) : 0;
-}
 
 /**
  * Reads the whole database as a backup document. Rows come ordered by primary key, so the same

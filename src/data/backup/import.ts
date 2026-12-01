@@ -1,6 +1,5 @@
 import { eq } from 'drizzle-orm';
 
-import { CATALOG_VERSION_KEY } from '@/data/backup/export';
 import type { ValidBackup } from '@/data/backup/format';
 import { TABLES_CHILD_FIRST } from '@/data/backup/tables';
 import type { AppDatabase } from '@/data/db';
@@ -18,7 +17,12 @@ import {
   setLogs,
   slots,
 } from '@/data/schema';
-import { CATALOG_RELEASES, seedCatalog, type CatalogRelease } from '@/data/seed/catalog';
+import {
+  CATALOG_RELEASES,
+  CATALOG_VERSION_KEY,
+  seedCatalog,
+  type CatalogRelease,
+} from '@/data/seed/catalog';
 import { planSessionMerge } from '@/domain/session-merge';
 
 /**

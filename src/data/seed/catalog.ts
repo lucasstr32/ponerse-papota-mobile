@@ -200,8 +200,18 @@ export const CATALOG_VERSION = CATALOG_RELEASES.reduce(
   0,
 );
 
-const VERSION_KEY = 'catalog_version';
+export const CATALOG_VERSION_KEY = 'catalog_version';
 const storedVersion = z.string().regex(/^\d+$/);
+
+/**
+ * The catalog version kept in `app_meta`. It is 0 when the row is missing or when its value is
+ * not a number. That is on purpose, to rescue data: exporting must not fail because `app_meta`
+ * is broken. `seedCatalog`, in contrast, throws on the same value.
+ */
+export function storedCatalogVersion<R>(db: AppDatabase<R>): number {
+  const row = db.select().from(appMeta).where(eq(appMeta.key, CATALOG_VERSION_KEY)).get();
+  return row !== undefined && storedVersion.safeParse(row.value).success ? Number(row.value) : 0;
+}
 
 /**
  * Adds the catalog releases newer than the version kept in `app_meta`, and moves that version
@@ -215,7 +225,7 @@ export function seedCatalog<R>(
   releases: readonly CatalogRelease[] = CATALOG_RELEASES,
 ): void {
   db.transaction((tx) => {
-    const row = tx.select().from(appMeta).where(eq(appMeta.key, VERSION_KEY)).get();
+    const row = tx.select().from(appMeta).where(eq(appMeta.key, CATALOG_VERSION_KEY)).get();
     const current = row === undefined ? 0 : Number(storedVersion.parse(row.value));
     const pending = releases
       .filter((release) => release.version > current)
@@ -232,7 +242,7 @@ export function seedCatalog<R>(
     }
     const value = String(latest.version);
     tx.insert(appMeta)
-      .values({ key: VERSION_KEY, value })
+      .values({ key: CATALOG_VERSION_KEY, value })
       .onConflictDoUpdate({ target: appMeta.key, set: { value } })
       .run();
   });
