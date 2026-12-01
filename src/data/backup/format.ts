@@ -191,9 +191,11 @@ function fail(error: BackupError, issues: string[] = []): BackupParseResult {
 /**
  * Reads the text of a backup file. It checks, in this order, the size, the JSON, the header
  * (a foreign `format` is `notABackup`, a newer `version` is `newerVersion`), and the whole
- * schema and integrity. It never throws and never touches the database.
+ * schema and integrity. A UTF-8 byte order mark at the very start is ignored. It never throws
+ * and never touches the database.
  */
 export function parseBackup(text: string): BackupParseResult {
+  if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   if (text.length > MAX_BACKUP_CHARS) return fail('tooLarge');
 
   let value: unknown;

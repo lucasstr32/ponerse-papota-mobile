@@ -59,6 +59,35 @@ describe('parseBackup', () => {
   });
 });
 
+describe('byte order mark', () => {
+  const BOM = '﻿';
+
+  it('ignores a BOM at the start of the text', () => {
+    expect(parseBackup(BOM + serializeBackup(minimalBackup())).ok).toBe(true);
+  });
+
+  it('rejects a text that is only a BOM', () => {
+    const result = parseBackup(BOM);
+    expect(!result.ok && result.error).toBe('notJson');
+  });
+
+  it('does not remove a BOM from the middle of the text', () => {
+    const text = serializeBackup(minimalBackup());
+    const result = parseBackup('{' + BOM + text.slice(1));
+    expect(!result.ok && result.error).toBe('notJson');
+  });
+
+  it('gives the same result with or without a BOM', () => {
+    assert(
+      property(backupArb, (doc) => {
+        const text = serializeBackup(doc);
+        expect(parseBackup(BOM + text)).toEqual(parseBackup(text));
+      }),
+      { numRuns: 30 },
+    );
+  });
+});
+
 describe('error codes', () => {
   it('tooLarge for a text over the limit', () => {
     expect(parseBackup('x'.repeat(MAX_BACKUP_CHARS + 1))).toEqual({
