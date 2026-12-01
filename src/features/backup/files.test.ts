@@ -77,9 +77,10 @@ describe('saveBackupText', () => {
     });
   });
 
-  it('is canceled, and creates nothing, when the folder picker is canceled', async () => {
+  it('is canceled when the folder picker is canceled', async () => {
     pickDirectory.mockRejectedValue(cancelledError());
     expect(await saveBackupText('x', 'a.gymbackup')).toEqual({ status: 'canceled' });
+    expect(pickDirectory).toHaveBeenCalledTimes(1);
   });
 
   it('fails on any other error of the folder picker', async () => {
