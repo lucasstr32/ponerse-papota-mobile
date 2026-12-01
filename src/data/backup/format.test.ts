@@ -6,11 +6,12 @@ import {
   oneof,
   option,
   property,
+  sample,
   string,
   tuple,
 } from 'fast-check';
 
-import { backupArb, minimalBackup } from '@/data/backup/backup.fixtures';
+import { backupArb, minimalBackup, textArb } from '@/data/backup/backup.fixtures';
 import {
   backupDocument,
   BACKUP_FORMAT,
@@ -257,6 +258,18 @@ function applyChange(doc: unknown, path: (string | number)[], replacement: unkno
 }
 
 const ERROR_CODES = ['tooLarge', 'notJson', 'notABackup', 'newerVersion', 'invalid'];
+
+describe('textArb', () => {
+  it('generates text with quotes, backslashes, newlines and emoji', () => {
+    const samples = sample(textArb, { numRuns: 500, seed: 42 });
+    for (const special of ['"', '\\', '\n', '\u{1F4AA}']) {
+      expect(samples.some((s) => s.includes(special))).toBe(true);
+    }
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    expect(samples.some((s) => s.includes('\u0000'))).toBe(false);
+    expect(samples.some((s) => lone.test(s))).toBe(false);
+  });
+});
 
 describe('parseBackup never throws', () => {
   it('on a valid backup with one part replaced or removed', () => {

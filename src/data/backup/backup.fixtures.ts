@@ -3,9 +3,10 @@ import {
   boolean,
   constantFrom,
   integer,
+  oneof,
   option,
   record,
-  stringMatching,
+  string,
   tuple,
   type Arbitrary,
 } from 'fast-check';
@@ -178,9 +179,18 @@ export function minimalBackup(): BackupDocument {
   };
 }
 
-// Decimals come from integers (`n / 100`), so there is no `-0` or `NaN`. Text is plain letters
-// with accents: valid Unicode, with no lone surrogates and no NUL.
-const text = stringMatching(/^[A-Za-zñáéíóúü ]{1,12}$/);
+// Decimals come from integers (`n / 100`), so there is no `-0` or `NaN`. Text is valid Unicode,
+// with no lone surrogates and no NUL. It includes the characters JSON escapes (quote, backslash,
+// newline) and surrogate pairs (emoji, with and without a skin tone modifier).
+const SPECIAL = ['"', '\\', '\n', 'ñ', 'á', '\u{1F4AA}', '\u{1F44D}\u{1F3FD}'];
+const charArb = oneof(
+  constantFrom(...SPECIAL),
+  string({ unit: 'grapheme', minLength: 1, maxLength: 1 }),
+);
+export const textArb = string({ unit: charArb, minLength: 1, maxLength: 12 }).filter(
+  (s) => !s.includes('\u0000'),
+);
+const text = textArb;
 const maybeText = option(text, { nil: null });
 const cents = (min: number, max: number) => integer({ min, max }).map((n) => n / 100);
 const flag = boolean();
