@@ -356,7 +356,12 @@ export function BackupScreen({
               onPress={() => void loadSample(600)}
               disabled={locked}
             />
-            <Button label={text.dev.probe} onPress={() => void probe()} disabled={locked} />
+            <Button
+              label={text.dev.probe}
+              variant="danger"
+              onPress={() => void probe()}
+              disabled={locked}
+            />
           </View>
         ) : null}
       </ScrollView>

@@ -70,7 +70,7 @@ export const esAR = {
       title: 'Desarrollo',
       loadSample: 'Cargar datos de prueba (borra todo)',
       loadLarge: 'Cargar historial grande (borra todo)',
-      probe: 'Probar rollback',
+      probe: 'Probar rollback (puede borrar todo)',
       loaded: 'Datos de prueba cargados.',
       probed: 'Prueba de rollback terminada. El resultado está en el log.',
       failed: 'La herramienta de desarrollo falló. Mirá el log.',
