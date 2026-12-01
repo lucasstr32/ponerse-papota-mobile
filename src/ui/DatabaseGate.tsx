@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase } from '@/data/db';
@@ -67,32 +67,38 @@ export function DatabaseGate({ start = startDatabase, rescue, children }: Databa
   const color = colors.text;
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      {status === 'error' || status === 'integrity' ? (
-        <Text accessibilityRole="alert" style={[styles.message, { color }]}>
-          {status === 'integrity' ? strings.startup.integrityError : strings.startup.error}
-        </Text>
-      ) : (
-        <Text style={[styles.message, { color }]}>{strings.startup.loading}</Text>
-      )}
-      {status === 'integrity' && rescue ? (
-        <>
-          <Button
-            label={strings.startup.rescue}
-            onPress={() => void exportRescue()}
-            disabled={saving}
-            busy={saving}
-          />
-          <Text accessibilityLiveRegion="polite" style={[styles.message, styles.result, { color }]}>
-            {rescueMessage}
+      <ScrollView contentContainerStyle={styles.content}>
+        {status === 'error' || status === 'integrity' ? (
+          <Text accessibilityRole="alert" style={[styles.message, { color }]}>
+            {status === 'integrity' ? strings.startup.integrityError : strings.startup.error}
           </Text>
-        </>
-      ) : null}
+        ) : (
+          <Text style={[styles.message, { color }]}>{strings.startup.loading}</Text>
+        )}
+        {status === 'integrity' && rescue ? (
+          <>
+            <Button
+              label={strings.startup.rescue}
+              onPress={() => void exportRescue()}
+              disabled={saving}
+              busy={saving}
+            />
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[styles.message, styles.result, { color }]}
+            >
+              {rescueMessage}
+            </Text>
+          </>
+        ) : null}
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
+  container: { flex: 1 },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 16 },
   message: { fontSize: 16, textAlign: 'center' },
   result: { minHeight: 24 },
 });

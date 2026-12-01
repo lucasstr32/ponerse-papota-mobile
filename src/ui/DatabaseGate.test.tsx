@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
+import type { TestInstance } from 'test-renderer';
 
 import { DatabaseGate } from './DatabaseGate';
 
@@ -78,6 +79,38 @@ it('explains that reopening will not fix a broken database', async () => {
   expect(screen.queryByText(strings.startup.error)).toBeNull();
   expect(screen.queryByText('contenido')).toBeNull();
   expect(screen.queryByText(strings.startup.loading)).toBeNull();
+});
+
+function insideScrollView(element: TestInstance): boolean {
+  let node: TestInstance | null = element.parent;
+  while (node) {
+    if (node.type === 'RCTScrollView') return true;
+    node = node.parent;
+  }
+  return false;
+}
+
+it('keeps every state inside a scroll view, for large fonts', async () => {
+  const loading = await render(
+    <DatabaseGate start={() => new Promise(() => undefined)}>{child()}</DatabaseGate>,
+  );
+  expect(insideScrollView(screen.getByText(strings.startup.loading))).toBe(true);
+  await loading.unmount();
+
+  const rescue = jest.fn();
+  const integrity = await render(
+    <DatabaseGate start={() => Promise.reject(new ForeignKeyViolationError(1))} rescue={rescue}>
+      {child()}
+    </DatabaseGate>,
+  );
+  expect(insideScrollView(await screen.findByText(strings.startup.integrityError))).toBe(true);
+  expect(insideScrollView(screen.getByRole('button', { name: strings.startup.rescue }))).toBe(true);
+  await integrity.unmount();
+
+  await render(
+    <DatabaseGate start={() => Promise.reject(new Error('disk full'))}>{child()}</DatabaseGate>,
+  );
+  expect(insideScrollView(await screen.findByRole('alert'))).toBe(true);
 });
 
 describe('rescue copy', () => {
