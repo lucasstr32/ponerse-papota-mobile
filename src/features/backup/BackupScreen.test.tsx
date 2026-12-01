@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { Alert, Pressable } from 'react-native';
 
 import { minimalBackup, sortedLikeExport, validated } from '@/data/backup/backup.fixtures';
 import { exportBackup } from '@/data/backup/export';
@@ -17,6 +17,7 @@ import { backupFileName, type OpenResult, type SaveResult } from '@/features/bac
 import { strings } from '@/i18n';
 import { importErrorText, mergeResultText, previewLines } from '@/i18n/backup';
 import { fill } from '@/i18n/target-message';
+import * as buttonModule from '@/ui/Button';
 
 // The screen takes the database and the files as props; this keeps Expo out of the test.
 jest.mock('@/data/db', () => ({ startDatabase: jest.fn() }));
@@ -118,7 +119,7 @@ describe('export', () => {
     expect(await screen.findByText(text.saveFailed)).toBeTruthy();
   });
 
-  it('disables the buttons while saving and ignores a second press', async () => {
+  it('disables the buttons while saving', async () => {
     let finish: (result: SaveResult) => void = () => undefined;
     save.mockReturnValue(new Promise<SaveResult>((done) => (finish = done)));
     await renderScreen();
@@ -127,12 +128,34 @@ describe('export', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(button(text.export)).toBeDisabled();
     expect(button(text.import)).toBeDisabled();
-    await press(text.export);
-    expect(save).toHaveBeenCalledTimes(1);
     expect(screen.getByText(text.working)).toBeTruthy();
 
     await act(async () => finish({ status: 'saved', name: 'a.gymbackup' }));
     expect(button(text.export)).toBeEnabled();
+  });
+
+  it('runs one action at a time even if a press beats the update', async () => {
+    // A button that fires twice per press and ignores `disabled`: the second call arrives
+    // before any re-render, so only the guard in the screen can stop it.
+    jest.spyOn(buttonModule, 'Button').mockImplementation(({ label, onPress }) => (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={(event) => {
+          onPress?.(event);
+          onPress?.(event);
+        }}
+      />
+    ));
+    let finish: (result: SaveResult) => void = () => undefined;
+    save.mockReturnValue(new Promise<SaveResult>((done) => (finish = done)));
+    await renderScreen();
+    await press(text.export);
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(save).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish({ status: 'saved', name: 'a.gymbackup' }));
   });
 });
 
