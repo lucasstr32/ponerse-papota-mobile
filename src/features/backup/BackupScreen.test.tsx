@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { Alert, Pressable } from 'react-native';
+import { AccessibilityInfo, Alert, Pressable } from 'react-native';
 
 import { minimalBackup, sortedLikeExport, validated } from '@/data/backup/backup.fixtures';
 import { exportBackup } from '@/data/backup/export';
@@ -30,6 +30,7 @@ let testDb: TestDatabase;
 let save: jest.Mock<Promise<SaveResult>, [string, string]>;
 let open: jest.Mock<Promise<OpenResult>, []>;
 let info: jest.SpyInstance;
+let announce: jest.SpyInstance;
 
 beforeEach(async () => {
   testDb = await createTestDatabase({ migrate: false });
@@ -38,6 +39,9 @@ beforeEach(async () => {
   open = jest.fn();
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  announce = jest
+    .spyOn(AccessibilityInfo, 'announceForAccessibility')
+    .mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -129,7 +133,7 @@ describe('export', () => {
     expect(save).toHaveBeenCalledTimes(1);
     expect(button(text.export)).toBeDisabled();
     expect(button(text.import)).toBeDisabled();
-    expect(screen.getByText(text.working)).toBeTruthy();
+    expect(screen.getByText(text.working)).toHaveProp('accessibilityLiveRegion', 'polite');
 
     await act(async () => finish({ status: 'saved', name: 'a.gymbackup' }));
     expect(button(text.export)).toBeEnabled();
@@ -283,6 +287,22 @@ describe('merge', () => {
     await press(text.merge.title);
     expect(await screen.findByText(text.importFailed)).toBeTruthy();
     expect(state()).toEqual(before);
+  });
+});
+
+describe('announcements', () => {
+  it('announces the warning when asking to wipe', async () => {
+    await renderScreen();
+    await press(text.wipe.title);
+    expect(announce).toHaveBeenCalledWith(text.wipe.warning);
+  });
+
+  it('announces the warning when asking to replace', async () => {
+    await renderScreen();
+    await importText(serializeBackup(minimalBackup()));
+    await screen.findByText('Copia del 01/12/2026 09:00');
+    await press(text.replace.title);
+    expect(announce).toHaveBeenCalledWith(text.replace.warning);
   });
 });
 

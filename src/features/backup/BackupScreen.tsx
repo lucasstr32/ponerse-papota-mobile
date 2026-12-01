@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { exportBackup } from '@/data/backup/export';
@@ -106,6 +106,12 @@ export function BackupScreen({
 
   function show(value: string, error = false) {
     setMessage({ text: value, error });
+  }
+
+  /** Opens a confirmation panel and reads its warning aloud, since a new alert is not announced. */
+  function confirm(next: 'confirmWipe' | 'confirmReplace', warning: string) {
+    setPhase(next);
+    AccessibilityInfo.announceForAccessibility(warning);
   }
 
   /** Runs one action at a time; the buttons are disabled while it runs. */
@@ -268,20 +274,18 @@ export function BackupScreen({
             variant="danger"
             onPress={() => {
               setMessage(null);
-              setPhase('confirmWipe');
+              confirm('confirmWipe', text.wipe.warning);
             }}
             disabled={locked}
           />
         </View>
 
-        {working ? <Text style={{ color: colors.muted }}>{text.working}</Text> : null}
-
         <Text
           accessibilityLiveRegion="polite"
           accessibilityRole={message?.error ? 'alert' : undefined}
-          style={{ color: message?.error ? colors.danger : colors.text }}
+          style={{ color: working ? colors.muted : message?.error ? colors.danger : colors.text }}
         >
-          {message?.text ?? ''}
+          {working ? text.working : (message?.text ?? '')}
         </Text>
 
         {pending && phase === 'preview' ? (
@@ -302,7 +306,7 @@ export function BackupScreen({
             <Button
               label={text.replace.title}
               variant="danger"
-              onPress={() => setPhase('confirmReplace')}
+              onPress={() => confirm('confirmReplace', text.replace.warning)}
             />
             <Button
               label={text.cancel}
