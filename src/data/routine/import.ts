@@ -3,10 +3,13 @@ import { eq } from 'drizzle-orm';
 import type { AppDatabase } from '@/data/db';
 import type { ProgressionMode } from '@/data/enums';
 import type { ValidRoutine } from '@/data/routine/format';
-import { exercises, programs } from '@/data/schema';
+import { blockRow, dayRow, exerciseRow, programRow, slotRow } from '@/data/rows';
+import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { CATALOG_RELEASES } from '@/data/seed/catalog';
+import { toLocalIso } from '@/data/time';
+import { kg } from '@/data/validation';
 import { planRoutineExercises, type RoutineExercisePlan } from '@/domain/routine-exercises';
-import { waveReference } from '@/domain/routine-weights';
+import { absoluteWeeks, relativeWeeks, waveReference } from '@/domain/routine-weights';
 
 /** The fields of an exercise that make its content, without id, origin or archived flag. */
 interface ExerciseContent {
@@ -135,4 +138,157 @@ export function previewRoutineImport<R>(db: AppDatabase<R>, routine: ValidRoutin
     },
     startWeights,
   };
+}
+
+export type RoutineImportErrorCode = 'unknownExercise' | 'missingStartWeight';
+
+export class RoutineImportError extends Error {
+  constructor(readonly code: RoutineImportErrorCode) {
+    super(code);
+    this.name = 'RoutineImportError';
+  }
+}
+
+export interface RoutineImportOptions {
+  /** The starting weight of each slot, by its index in the file; null or missing means none. */
+  startKg: readonly (number | null | undefined)[];
+  /** Whether the new program becomes the active one, replacing the previous. */
+  activate: boolean;
+  now: Date;
+  newId: () => string;
+}
+
+/**
+ * Adds the routine as a new program, with new ids, the starting weights of the user and a block
+ * that starts now. The exercises it needs are added, reused or restored from the catalog. In one
+ * transaction: if anything fails nothing is written. It throws `RoutineImportError` before
+ * writing when an exercise is nowhere or a cycle has no starting weight.
+ */
+export function importRoutine<R>(
+  db: AppDatabase<R>,
+  routine: ValidRoutine,
+  { startKg, activate, now, newId }: RoutineImportOptions,
+): { programId: string } {
+  const { plan } = planExercises(db, routine, newId);
+  if (plan.unknown.length > 0) throw new RoutineImportError('unknownExercise');
+
+  const starts = routine.slots.map((slot, index) => {
+    const value = startKg[index] ?? null;
+    if (value !== null) kg.parse(value);
+    const needed = slot.mode === 'wave' && waveReference(slot.weeks) !== null;
+    if (needed && (value === null || value <= 0)) {
+      throw new RoutineImportError('missingStartWeight');
+    }
+    return value;
+  });
+
+  const at = toLocalIso(now);
+  const catalog = new Map(
+    CATALOG_RELEASES.flatMap((release) => release.exercises).map((row) => [row.id, row] as const),
+  );
+  const own = new Map(routine.customExercises.map((row) => [row.id, row]));
+
+  return db.transaction((tx) => {
+    for (const id of plan.restoreBase) {
+      tx.insert(exercises)
+        .values(exerciseRow.parse(catalog.get(id)))
+        .run();
+    }
+    for (const { from, id } of plan.addCustom) {
+      const { ...fields } = own.get(from)!;
+      tx.insert(exercises)
+        .values(exerciseRow.parse({ ...fields, id, isBase: false, archived: false }))
+        .run();
+    }
+
+    if (activate) tx.update(programs).set({ active: false }).where(eq(programs.active, true)).run();
+    const programId = newId();
+    tx.insert(programs)
+      .values(
+        programRow.parse({
+          id: programId,
+          name: routine.program.name,
+          active: activate,
+          createdAt: at,
+        }),
+      )
+      .run();
+
+    const block = routine.blocks[0];
+    if (block !== undefined) {
+      tx.insert(blocks)
+        .values(
+          blockRow.parse({
+            id: newId(),
+            programId,
+            name: block.name,
+            weeks: block.weeks,
+            deloadWeek: block.deloadWeek,
+            rirByWeek: block.rirByWeek,
+            startAt: at,
+            endAt: null,
+            refOneRm: {},
+          }),
+        )
+        .run();
+    }
+
+    const dayIds = new Map<string, string>();
+    routine.days.forEach((day, position) => {
+      const id = newId();
+      dayIds.set(day.ref, id);
+      tx.insert(days)
+        .values(dayRow.parse({ id, programId, name: day.name, position, weekday: day.weekday }))
+        .run();
+    });
+
+    const placed = new Map<string, number>();
+    routine.slots.forEach((slot, index) => {
+      const dayId = dayIds.get(slot.day)!;
+      const position = placed.get(dayId) ?? 0;
+      placed.set(dayId, position + 1);
+      const start = starts[index] ?? null;
+
+      let slotKg: number | null;
+      let weeks = slot.weeks;
+      if (slot.mode === 'free') {
+        slotKg = slot.kg;
+      } else if (slot.mode === 'wave') {
+        slotKg = null;
+        const reference = waveReference(weeks);
+        if (reference !== null && start !== null && !(routine.weights && start === reference)) {
+          weeks = absoluteWeeks(routine.weights ? relativeWeeks(weeks) : weeks, start);
+        }
+      } else {
+        slotKg = start;
+      }
+
+      tx.insert(slots)
+        .values(
+          slotRow.parse({
+            uid: newId(),
+            dayId,
+            exerciseId: plan.ids.get(slot.exerciseId)!,
+            position,
+            mode: slot.mode,
+            sets: slot.sets,
+            repMin: slot.repMin,
+            repMax: slot.repMax,
+            kg: slotKg,
+            increment: slot.increment,
+            warmup: slot.warmup,
+            restSeconds: slot.restSeconds,
+            supersetGroup: slot.supersetGroup,
+            rirTarget: slot.rirTarget,
+            note: slot.note,
+            weeks,
+            offsetKg: 0,
+            resetAt: null,
+            autoDeload: slot.autoDeload,
+          }),
+        )
+        .run();
+    });
+    return { programId };
+  });
 }
