@@ -106,6 +106,40 @@ describe('exportBackup', () => {
   });
 });
 
+describe('exportBackup with broken JSON cells', () => {
+  it('writes a broken exercise cell as its raw text and keeps the rest of the row', () => {
+    const before = exportBackup(testDb.db, { now: NOW }).exercises.find((row) => row.id === 'bp')!;
+    testDb.sqlite.run("UPDATE exercises SET secondary_groups = '[oops' WHERE id = 'bp'");
+    const doc = exportBackup(testDb.db, { now: NOW });
+    const row = doc.exercises.find((item) => item.id === 'bp')!;
+    expect(row.secondaryGroups).toBe('[oops');
+    expect({ ...row, secondaryGroups: before.secondaryGroups }).toEqual(before);
+    expect(parseBackup(serializeBackup(doc))).toMatchObject({ ok: false, error: 'invalid' });
+  });
+
+  it.each(['rir_by_week', 'ref_one_rm'] as const)(
+    'writes a broken blocks.%s cell as its raw text',
+    (column) => {
+      insertMinimalLog();
+      testDb.sqlite.run(`UPDATE blocks SET ${column} = '[oops' WHERE id = 'b1'`);
+      const doc = exportBackup(testDb.db, { now: NOW });
+      const row = doc.blocks[0]!;
+      expect(column === 'rir_by_week' ? row.rirByWeek : row.refOneRm).toBe('[oops');
+      expect(row.name).toBe('Bloque 1');
+      expect(parseBackup(serializeBackup(doc))).toMatchObject({ ok: false, error: 'invalid' });
+    },
+  );
+
+  it('writes a broken entries.engine_info cell as its raw text', () => {
+    insertMinimalLog();
+    testDb.sqlite.run("UPDATE entries SET engine_info = '[oops' WHERE id = 'en1'");
+    const doc = exportBackup(testDb.db, { now: NOW });
+    expect(doc.entries[0]!.engineInfo).toBe('[oops');
+    expect(doc.entries[0]!.exerciseName).toBe('Press propio');
+    expect(parseBackup(serializeBackup(doc))).toMatchObject({ ok: false, error: 'invalid' });
+  });
+});
+
 /** The log and plan of the minimal backup, inserted row by row. */
 function insertMinimalLog(): void {
   const doc = minimalBackup();
