@@ -380,6 +380,8 @@ describe('weeks near the limit', () => {
   }
 
   it('imports and exports again, or refuses with a typed error and writes nothing', async () => {
+    let imported = 0;
+    let refused = 0;
     await assert(
       asyncProperty(
         tuple(
@@ -413,8 +415,10 @@ describe('weeks near the limit', () => {
               expect(error).toBeInstanceOf(RoutineImportError);
               expect(error).toMatchObject({ code: 'weeksTooLong', slot: 0 });
               expect(dumpTables(db.sqlite)).toEqual(before);
+              refused++;
               return;
             }
+            imported++;
             for (const includeWeights of [true, false]) {
               const out = serializeRoutine(exportRoutine(db.db, importedId, { includeWeights }));
               const again = parseRoutine(out);
@@ -427,6 +431,8 @@ describe('weeks near the limit', () => {
       ),
       { numRuns: 25 },
     );
+    expect(imported).toBeGreaterThan(0);
+    expect(refused).toBeGreaterThan(0);
   });
 
   it('exports a text up to a little over the limit, or refuses it with a typed error', async () => {

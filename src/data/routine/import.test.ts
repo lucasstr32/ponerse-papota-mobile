@@ -13,7 +13,7 @@ import {
 } from '@/data/test-db.fixtures';
 import type { RoutineDocument } from '@/data/routine/format';
 import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
-import { relativeWeeks, waveReference } from '@/domain/routine-weights';
+import { absoluteWeeks, relativeWeeks, waveReference } from '@/domain/routine-weights';
 import { formatWeeks, parseWeeks } from '@/domain/weeks';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
@@ -567,6 +567,18 @@ describe('importRoutine', () => {
         const doc = minimalRoutine();
         doc.slots[1]!.weeks = COMPACT;
         refuse(doc, [75, 60, 40], 1);
+      });
+
+      it('measures the exported weeks of the text that is stored, not of the one in the file', () => {
+        const text = `1x1@100${' + 1x1@90'.repeat(360)}`;
+        const stored = absoluteWeeks(text, 3);
+        expect(text).toHaveLength(3247);
+        expect(relativeWeeks(text)).toBe(text);
+        expect(stored).toHaveLength(3605);
+        expect(relativeWeeks(stored)).toHaveLength(4327);
+        expect(MAX_WAVE_WEEKS_CHARS).toBeGreaterThanOrEqual(stored.length);
+        expect(MAX_WAVE_WEEKS_CHARS).toBeLessThan(relativeWeeks(stored).length);
+        refuse(withoutWeights(text), [3, 60, 40], 0);
       });
 
       it('imports a canonical text of exactly the limit', () => {
