@@ -82,7 +82,7 @@ export function planExercises<R>(
   db: AppDatabase<R>,
   routine: ValidRoutine,
   newId: () => string,
-): { plan: RoutineExercisePlan; names: Map<string, string>; localNames: Map<string, string> } {
+): { plan: RoutineExercisePlan; names: Map<string, string> } {
   const localRows = db.select().from(exercises).all();
   const localNames = new Map(localRows.map((row) => [row.id, row.name]));
   const plan = planRoutineExercises({
@@ -97,7 +97,7 @@ export function planExercises<R>(
   for (const id of plan.ids.keys()) {
     names.set(id, fileNames.get(id) ?? localNames.get(id) ?? CATALOG_NAMES.get(id) ?? id);
   }
-  return { plan, names, localNames };
+  return { plan, names };
 }
 
 /** What the routine holds and what importing it would add, without writing anything. */
@@ -204,7 +204,7 @@ export function importRoutine<R>(
         .run();
     }
     for (const { from, id } of plan.addCustom) {
-      const { ...fields } = own.get(from)!;
+      const fields = own.get(from)!;
       tx.insert(exercises)
         .values(
           exerciseRow.parse({
