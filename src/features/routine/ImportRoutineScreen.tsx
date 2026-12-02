@@ -234,7 +234,7 @@ export function ImportRoutineScreen({
 
   const working = phase === 'working';
   const hasActive = review?.preview.activeProgramName != null;
-  const failure = error ?? Object.values(fieldErrors)[0] ?? null;
+  const failure = error ?? (Object.keys(fieldErrors).length > 0 ? t.fieldsSummary : null);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -299,9 +299,7 @@ export function ImportRoutineScreen({
                       ]}
                     />
                     {fieldErrors[item.slot] ? (
-                      <Text accessibilityRole="alert" style={{ color: colors.danger }}>
-                        {fieldErrors[item.slot]}
-                      </Text>
+                      <Text style={{ color: colors.danger }}>{fieldErrors[item.slot]}</Text>
                     ) : null}
                   </View>
                 ))}

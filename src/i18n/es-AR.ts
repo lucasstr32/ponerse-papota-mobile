@@ -133,6 +133,7 @@ export const esAR = {
       firstSession: 'Definir todos en la primera sesión',
       required: 'Falta el peso de partida de {exercise} ({day}).',
       invalidKg: 'El peso de {exercise} ({day}) no es válido.',
+      fieldsSummary: 'Revisá los pesos marcados.',
       weeksTooLongField: 'Con este peso, las semanas quedan demasiado largas. Probá con otro.',
       importButton: 'Importar rutina',
       hasActive: 'Ya tenés una rutina activa: {name}. ¿Querés usar la nueva?',

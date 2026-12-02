@@ -220,13 +220,10 @@ describe('importing', () => {
     const before = state();
     await press(t.importButton);
     expect(
-      (
-        await screen.findAllByText(
-          fill(t.required, { exercise: 'Sentadilla trasera', day: 'Pierna' }),
-        )
-      ).length,
-    ).toBeGreaterThan(0);
-    expect(screen.getAllByRole('alert').length).toBeGreaterThan(0);
+      await screen.findByText(fill(t.required, { exercise: 'Sentadilla trasera', day: 'Pierna' })),
+    ).toBeTruthy();
+    expect(screen.getByText(t.fieldsSummary)).toBeTruthy();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(importMock).not.toHaveBeenCalled();
     expect(state()).toEqual(before);
   });
@@ -238,9 +235,9 @@ describe('importing', () => {
     await type(1, 'abc');
     await press(t.importButton);
     expect(
-      (await screen.findAllByText(fill(t.invalidKg, { exercise: 'Press banca', day: 'Torso' })))
-        .length,
-    ).toBeGreaterThan(0);
+      await screen.findByText(fill(t.invalidKg, { exercise: 'Press banca', day: 'Torso' })),
+    ).toBeTruthy();
+    expect(screen.getByText(t.fieldsSummary)).toBeTruthy();
     expect(importMock).not.toHaveBeenCalled();
     expect(state()).toEqual(before);
   });
