@@ -124,6 +124,15 @@ describe('previewRoutineImport', () => {
     });
   });
 
+  it('reuses an own exercise whose video link is only on the phone', () => {
+    insertOwnPress({ videoUrl: 'file:///x' });
+    expect(previewRoutineImport(testDb.db, valid()).exercises).toMatchObject({
+      newCustom: [],
+      reusedCustom: ['Press propio'],
+      renamedCustom: [],
+    });
+  });
+
   it('flags an own exercise with the same id and other content', () => {
     insertOwnPress({ increment: 1 });
     const preview = previewRoutineImport(testDb.db, valid());
@@ -266,6 +275,29 @@ describe('importRoutine', () => {
       .find((e) => e.id === 'own-press');
     expect(own).toMatchObject({ isBase: false, archived: false, name: 'Press propio' });
     expect(testDb.db.select().from(exercises).all()).toHaveLength(91);
+  });
+
+  it('reuses an own exercise whose video link is only on the phone', () => {
+    insertOwnPress({ videoUrl: 'file:///x' });
+    run();
+    expect(testDb.db.select().from(exercises).all()).toHaveLength(91);
+    expect(
+      testDb.db
+        .select()
+        .from(exercises)
+        .all()
+        .find((e) => e.id === 'own-press'),
+    ).toMatchObject({ videoUrl: 'file:///x' });
+  });
+
+  it('adds an own exercise without a video link that is not a web one', () => {
+    run(valid((doc) => (doc.customExercises[0]!.videoUrl = 'content://z')));
+    const own = testDb.db
+      .select()
+      .from(exercises)
+      .all()
+      .find((e) => e.id === 'own-press');
+    expect(own?.videoUrl).toBeNull();
   });
 
   describe('the active program', () => {

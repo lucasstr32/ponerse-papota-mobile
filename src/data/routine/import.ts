@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 
 import type { AppDatabase } from '@/data/db';
 import type { ProgressionMode } from '@/data/enums';
-import type { ValidRoutine } from '@/data/routine/format';
+import { shareableVideoUrl, type ValidRoutine } from '@/data/routine/format';
 import { blockRow, dayRow, exerciseRow, programRow, slotRow } from '@/data/rows';
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { CATALOG_RELEASES } from '@/data/seed/catalog';
@@ -39,7 +39,7 @@ export function exerciseContentKey(row: ExerciseContent): string {
     row.fromFloor,
     row.unilateral,
     row.techniqueNote,
-    row.videoUrl,
+    shareableVideoUrl(row.videoUrl),
   ]);
 }
 
@@ -197,7 +197,15 @@ export function importRoutine<R>(
     for (const { from, id } of plan.addCustom) {
       const { ...fields } = own.get(from)!;
       tx.insert(exercises)
-        .values(exerciseRow.parse({ ...fields, id, isBase: false, archived: false }))
+        .values(
+          exerciseRow.parse({
+            ...fields,
+            id,
+            videoUrl: shareableVideoUrl(fields.videoUrl),
+            isBase: false,
+            archived: false,
+          }),
+        )
         .run();
     }
 

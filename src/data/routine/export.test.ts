@@ -46,9 +46,15 @@ function addOwnExercises(): void {
   testDb.db
     .insert(exercises)
     .values([
-      own,
+      { ...own, videoUrl: 'file:///sdcard/VIDEO-PRIVADO.mp4' },
       { ...own, id: 'own-unused', name: 'Sin usar' },
-      { ...own, id: 'own-archived', name: 'Archivado', archived: true },
+      {
+        ...own,
+        id: 'own-archived',
+        name: 'Archivado',
+        archived: true,
+        videoUrl: 'content://media/VIDEO-CONTENT',
+      },
     ])
     .run();
   const lastDay = testDb.db
@@ -171,6 +177,41 @@ describe('exportRoutine with weights', () => {
         'videoUrl',
       ].sort(),
     );
+  });
+
+  it('keeps the video links of the phone out and the web ones in', () => {
+    addOwnExercises();
+    const own = minimalBackup().exercises[0]!;
+    testDb.db
+      .insert(exercises)
+      .values({ ...own, id: 'own-web', name: 'Con enlace', videoUrl: 'https://example.com/v' })
+      .run();
+    const lastDay = testDb.db
+      .select()
+      .from(days)
+      .all()
+      .find((d) => d.name === 'Torso B')!;
+    testDb.db
+      .insert(slots)
+      .values({
+        ...minimalBackup().slots[0]!,
+        uid: 'own-slot3',
+        dayId: lastDay.id,
+        position: 9,
+        exerciseId: 'own-web',
+      })
+      .run();
+    const doc = exportRoutine(testDb.db, programId, { includeWeights: true });
+    const text = serializeRoutine(doc);
+    for (const sentinel of ['VIDEO-PRIVADO', 'VIDEO-CONTENT', 'file://', 'content://']) {
+      expect(text).not.toContain(sentinel);
+    }
+    expect(text).toContain('https://example.com/v');
+    expect(doc.customExercises.map((e) => [e.id, e.videoUrl])).toEqual([
+      ['own-archived', null],
+      ['own-press', null],
+      ['own-web', 'https://example.com/v'],
+    ]);
   });
 
   it('gives a text the parser accepts and is the same every time', () => {

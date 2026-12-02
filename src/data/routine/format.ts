@@ -95,6 +95,14 @@ const routineShape = z.strictObject({
   ),
 });
 
+/**
+ * The video link of an own exercise as it may travel: only a web link (`http` or `https`). Any
+ * other text, such as a file or content address of this phone, becomes null.
+ */
+export function shareableVideoUrl(url: string | null): string | null {
+  return url !== null && /^https?:\/\//i.test(url) ? url : null;
+}
+
 /** A routine as written, validated or not. */
 export type RoutineDocument = z.infer<typeof routineShape>;
 

@@ -7,6 +7,7 @@ import {
   parseRoutine,
   ROUTINE_VERSION,
   serializeRoutine,
+  shareableVideoUrl,
   type RoutineDocument,
 } from '@/data/routine/format';
 import { minimalRoutine, routineArb } from '@/data/routine/routine.fixtures';
@@ -28,6 +29,24 @@ function change(edit: (doc: RoutineDocument) => void): RoutineDocument {
   edit(doc);
   return doc;
 }
+
+describe('shareableVideoUrl', () => {
+  it.each(['https://x.y/v', 'HTTP://x.y'])('keeps the web link %s', (url) => {
+    expect(shareableVideoUrl(url)).toBe(url);
+  });
+
+  it.each([
+    'file:///sdcard/a.mp4',
+    'content://media/1',
+    'javascript:alert(1)',
+    'x.y/v',
+    '',
+    '  https://x',
+    null,
+  ])('drops %j', (url) => {
+    expect(shareableVideoUrl(url)).toBeNull();
+  });
+});
 
 describe('parseRoutine', () => {
   it('accepts the minimal routine and gives back the same data', () => {

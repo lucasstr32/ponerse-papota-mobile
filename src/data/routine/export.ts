@@ -1,7 +1,12 @@
 import { asc, desc, eq } from 'drizzle-orm';
 
 import type { AppDatabase } from '@/data/db';
-import { ROUTINE_FORMAT, ROUTINE_VERSION, type RoutineDocument } from '@/data/routine/format';
+import {
+  ROUTINE_FORMAT,
+  ROUTINE_VERSION,
+  shareableVideoUrl,
+  type RoutineDocument,
+} from '@/data/routine/format';
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { relativeWeeks } from '@/domain/routine-weights';
 
@@ -103,7 +108,7 @@ export function exportRoutine<R>(
       fromFloor: row.fromFloor,
       unilateral: row.unilateral,
       techniqueNote: row.techniqueNote,
-      videoUrl: row.videoUrl,
+      videoUrl: shareableVideoUrl(row.videoUrl),
     }));
 
   return {
