@@ -3,15 +3,24 @@ import type { ExpoConfig } from 'expo/config';
 const INTERNET = 'android.permission.INTERNET';
 const originalVariant = process.env.APP_VARIANT;
 
-function loadConfig(variant?: string): ExpoConfig {
+type ConfigModule = {
+  default: ExpoConfig;
+  addConfigChanges: (current: string | undefined) => string;
+};
+
+function loadModule(variant?: string): ConfigModule {
   if (variant === undefined) delete process.env.APP_VARIANT;
   else process.env.APP_VARIANT = variant;
-  let config: ExpoConfig | undefined;
+  let loaded: ConfigModule | undefined;
   jest.isolateModules(() => {
-    config = jest.requireActual<{ default: ExpoConfig }>('../app.config').default;
+    loaded = jest.requireActual<ConfigModule>('../app.config');
   });
-  if (!config) throw new Error('app.config did not load');
-  return config;
+  if (!loaded) throw new Error('app.config did not load');
+  return loaded;
+}
+
+function loadConfig(variant?: string): ExpoConfig {
+  return loadModule(variant).default;
 }
 
 afterEach(() => {
@@ -69,6 +78,40 @@ describe('app config', () => {
       const text = JSON.stringify(filters);
       expect(text).not.toMatch(/https?"/);
       expect(text).not.toContain('autoVerify');
+    },
+  );
+
+  describe('addConfigChanges', () => {
+    const expoDefault = 'keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode';
+    const { addConfigChanges } = loadModule();
+
+    it('appends fontScale and density after what Expo sets', () => {
+      expect(addConfigChanges(expoDefault)).toBe(`${expoDefault}|fontScale|density`);
+    });
+
+    it('is idempotent', () => {
+      const once = addConfigChanges(expoDefault);
+      expect(addConfigChanges(once)).toBe(once);
+    });
+
+    it('handles a missing value', () => {
+      expect(addConfigChanges(undefined)).toBe('fontScale|density');
+    });
+
+    it('does not duplicate a value that is already there', () => {
+      expect(addConfigChanges('density|uiMode')).toBe('density|uiMode|fontScale');
+    });
+  });
+
+  it.each([undefined, 'development', 'preview', 'production'])(
+    'applies the Android hardening plugin in variant %s',
+    (variant) => {
+      const { plugins, android } = loadConfig(variant);
+      expect(plugins?.some((plugin) => typeof plugin === 'function')).toBe(false);
+      expect(loadConfig(variant)).toHaveProperty('mods.android.manifest');
+      expect(android?.allowBackup).toBe(false);
+      const blocked = android?.blockedPermissions ?? [];
+      expect(blocked.includes(INTERNET)).toBe(variant !== 'development');
     },
   );
 

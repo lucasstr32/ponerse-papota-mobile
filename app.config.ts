@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { AndroidConfig, withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins';
 
 type Variant = 'development' | 'preview' | 'production';
 
@@ -21,6 +22,24 @@ function resolveVariant(): Variant {
 
 const variant = resolveVariant();
 const { name, applicationId } = VARIANTS[variant];
+
+// Font and display size changes are handled in place instead of relaunching the activity.
+export const EXTRA_CONFIG_CHANGES = ['fontScale', 'density'] as const;
+
+export function addConfigChanges(current: string | undefined): string {
+  const values = current ? current.split('|').filter((value) => value !== '') : [];
+  for (const extra of EXTRA_CONFIG_CHANGES) {
+    if (!values.includes(extra)) values.push(extra);
+  }
+  return values.join('|');
+}
+
+const withAndroidHardening: ConfigPlugin = (expoConfig) =>
+  withAndroidManifest(expoConfig, (modConfig) => {
+    const activity = AndroidConfig.Manifest.getMainActivityOrThrow(modConfig.modResults);
+    activity.$['android:configChanges'] = addConfigChanges(activity.$['android:configChanges']);
+    return modConfig;
+  });
 
 const config: ExpoConfig = {
   name,
@@ -58,4 +77,5 @@ const config: ExpoConfig = {
   experiments: { typedRoutes: true },
 };
 
-export default config;
+// ExpoConfig's `plugins` type only accepts names, so the inline plugin is applied here.
+export default withAndroidHardening(config);
