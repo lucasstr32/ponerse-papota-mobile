@@ -108,6 +108,16 @@ describe('parseRoutine', () => {
     expect(lines.some((line) => line !== '' && !line.includes('@'))).toBe(true);
   });
 
+  it('rejects a deeply nested program name without throwing', () => {
+    const nested = '['.repeat(5000) + ']'.repeat(5000);
+    const input = serializeRoutine(minimalRoutine()).replace('"Programa"', nested);
+    const result = parseRoutine(input);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toBe('invalid');
+    expect(result.issues.some((issue) => issue.startsWith('program.name:'))).toBe(true);
+  });
+
   it('ignores a byte order mark at the start', () => {
     expect(parseRoutine(`\u{FEFF}${serializeRoutine(minimalRoutine())}`).ok).toBe(true);
   });
