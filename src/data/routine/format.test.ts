@@ -12,6 +12,7 @@ import {
   type RoutineDocument,
 } from '@/data/routine/format';
 import { minimalRoutine, routineArb } from '@/data/routine/routine.fixtures';
+import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
 
 function parse(doc: unknown) {
   return parseRoutine(JSON.stringify(doc));
@@ -46,6 +47,33 @@ describe('shareableVideoUrl', () => {
     null,
   ])('drops %j', (url) => {
     expect(shareableVideoUrl(url)).toBeNull();
+  });
+});
+
+describe('the weeks of a slot', () => {
+  function withWeeks(text: string, weights = true): RoutineDocument {
+    return change((doc) => {
+      doc.weights = weights;
+      doc.slots[0]!.weeks = text;
+      if (!weights) doc.slots.forEach((slot) => (slot.kg = null));
+    });
+  }
+
+  it('accepts a text as long as the limit', () => {
+    expect(parse(withWeeks('a'.repeat(MAX_WAVE_WEEKS_CHARS))).ok).toBe(true);
+  });
+
+  it('refuses one character more', () => {
+    const issues = issuesOf(withWeeks('a'.repeat(MAX_WAVE_WEEKS_CHARS + 1)));
+    expect(issues.some((issue) => /^slots\.0\.weeks: /.test(issue))).toBe(true);
+  });
+
+  it('refuses a very long run of digits quickly', () => {
+    const doc = withWeeks('1'.repeat(900_000), false);
+    const start = Date.now();
+    const issues = issuesOf(doc);
+    expect(Date.now() - start).toBeLessThan(1000);
+    expect(issues.some((issue) => /^slots\.0\.weeks: /.test(issue))).toBe(true);
   });
 });
 

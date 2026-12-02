@@ -17,6 +17,7 @@ import {
   reps,
   rirLabel,
   sets,
+  waveWeeksText,
   weeks,
 } from '@/data/validation';
 import { waveReference } from '@/domain/routine-weights';
@@ -71,7 +72,7 @@ const routineShape = z.strictObject({
       supersetGroup: z.string().nullable(),
       rirTarget: rirLabel.nullable(),
       note: z.string(),
-      weeks: z.string(),
+      weeks: waveWeeksText,
       autoDeload: z.boolean(),
     }),
   ),
