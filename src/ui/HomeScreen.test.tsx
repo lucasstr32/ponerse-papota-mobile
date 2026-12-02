@@ -16,6 +16,16 @@ it('renders the title and the empty state', async () => {
   expect(screen.getByText(strings.home.empty)).toBeTruthy();
 });
 
+it('opens the routines screen from the home link', async () => {
+  await renderRouter(
+    { index: HomeScreen, routines: () => <Text>rutinas</Text> },
+    { initialUrl: '/' },
+  );
+  await routerFireEvent.press(routerScreen.getByRole('link', { name: strings.home.routinesLink }));
+  expect(routerScreen).toHavePathname('/routines');
+  expect(routerScreen.getByText('rutinas')).toBeTruthy();
+});
+
 it('opens the backup screen from the home link', async () => {
   await renderRouter({ index: HomeScreen, backup: () => <Text>copias</Text> }, { initialUrl: '/' });
   expect(routerScreen).toHavePathname('/');
