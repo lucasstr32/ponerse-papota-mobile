@@ -12,6 +12,9 @@ import {
   type TestDatabase,
 } from '@/data/test-db.fixtures';
 import type { RoutineDocument } from '@/data/routine/format';
+import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
+import { relativeWeeks } from '@/domain/routine-weights';
+import { formatWeeks, parseWeeks } from '@/domain/weeks';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
 
@@ -504,6 +507,75 @@ describe('importRoutine', () => {
       expect(caught).toBeInstanceOf(RoutineImportError);
       expect(caught).toMatchObject({ code: 'invalidStartWeight', slot: index });
       expect(dumpTables(testDb.sqlite)).toEqual(before);
+    });
+
+    describe('weeks that grow past the limit', () => {
+      /** One canonical line of `size` characters: a first segment of 7 and others of 8 or 9. */
+      function canonicalLine(size: number): string {
+        const rest = size - 7;
+        const long = rest % 8;
+        const short = (rest - 9 * long) / 8;
+        const text = `1x1@100${' + 1x1@5'.repeat(short)}${' + 1x1@10'.repeat(long)}`;
+        expect(text).toHaveLength(size);
+        expect(formatWeeks(parseWeeks(text))).toBe(text);
+        return text;
+      }
+
+      function refuse(doc: RoutineDocument, startKg: number[], slot: number): void {
+        const before = dumpTables(testDb.sqlite);
+        let caught: unknown;
+        try {
+          run(validatedRoutine(doc), { startKg });
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(RoutineImportError);
+        expect(caught).toMatchObject({ code: 'weeksTooLong', slot });
+        expect(dumpTables(testDb.sqlite)).toEqual(before);
+      }
+
+      function withoutWeights(weeks: string): RoutineDocument {
+        const doc = minimalRoutine();
+        doc.weights = false;
+        for (const slot of doc.slots) slot.kg = null;
+        doc.slots[0]!.weeks = weeks;
+        return doc;
+      }
+
+      const COMPACT = `1x1@100${'+1x1@1'.repeat(665)}`;
+
+      it('refuses a cycle whose rewritten text is longer than the limit', () => {
+        expect(COMPACT).toHaveLength(3997);
+        refuse(withoutWeights(COMPACT), [100, 60, 40], 0);
+      });
+
+      it('refuses a cycle that only passes the limit with the weight the user gives', () => {
+        const text = `1x1@100${' + 1x1@100'.repeat(390)}`;
+        expect(text).toHaveLength(3907);
+        expect(relativeWeeks(text)).toBe(text);
+        refuse(withoutWeights(text), [1000, 60, 40], 0);
+      });
+
+      it('refuses a text that is short but would export too long without weights', () => {
+        const doc = minimalRoutine();
+        doc.slots[1]!.weeks = COMPACT;
+        refuse(doc, [75, 60, 40], 1);
+      });
+
+      it('imports a canonical text of exactly the limit', () => {
+        const text = canonicalLine(MAX_WAVE_WEEKS_CHARS);
+        const { programId } = run(validatedRoutine(withoutWeights(text)), {
+          startKg: [100, 60, 40],
+        });
+        expect(slotsOf(programId)[0]!.weeks).toBe(text);
+      });
+
+      it('refuses a text that is one character over the limit once rewritten', () => {
+        const canonical = canonicalLine(MAX_WAVE_WEEKS_CHARS + 1);
+        const raw = canonical.replace(' + ', '+');
+        expect(raw).toHaveLength(MAX_WAVE_WEEKS_CHARS - 1);
+        refuse(withoutWeights(raw), [100, 60, 40], 0);
+      });
     });
 
     it('is atomic: a failure halfway leaves nothing written', () => {

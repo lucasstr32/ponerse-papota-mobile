@@ -7,7 +7,7 @@ import { blockRow, dayRow, exerciseRow, programRow, slotRow } from '@/data/rows'
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { CATALOG_RELEASES } from '@/data/seed/catalog';
 import { toLocalIso } from '@/data/time';
-import { kg } from '@/data/validation';
+import { kg, MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
 import { planRoutineExercises, type RoutineExercisePlan } from '@/domain/routine-exercises';
 import { absoluteWeeks, relativeWeeks, waveReference } from '@/domain/routine-weights';
 
@@ -141,10 +141,15 @@ export function previewRoutineImport<R>(db: AppDatabase<R>, routine: ValidRoutin
 }
 
 export type RoutineImportErrorCode =
-  'unknownExercise' | 'missingStartWeight' | 'invalidStartWeight';
+  'unknownExercise' | 'missingStartWeight' | 'invalidStartWeight' | 'weeksTooLong';
+
+/** Whether the weeks text, and what a reexport without weights would make of it, fit the limit. */
+function fitsWeeks(text: string): boolean {
+  return text.length <= MAX_WAVE_WEEKS_CHARS && relativeWeeks(text).length <= MAX_WAVE_WEEKS_CHARS;
+}
 
 export class RoutineImportError extends Error {
-  /** `slot` is the index in the file of the slot whose starting weight is the problem, if any. */
+  /** `slot` is the index in the file of the slot a starting weight or its weeks come from, if any. */
   constructor(
     readonly code: RoutineImportErrorCode,
     readonly slot: number | null = null,
@@ -167,11 +172,16 @@ export interface RoutineImportOptions {
  * Adds the routine as a new program, with new ids, the starting weights of the user and a block
  * that starts now. The exercises it needs are added, reused or restored from the catalog. In one
  * transaction: if anything fails nothing is written. It throws `RoutineImportError` before
- * writing: `unknownExercise` when an exercise is nowhere; `invalidStartWeight`, with `slot`, when a
- * starting weight is not a valid kg; and `missingStartWeight`, with `slot`, when a cycle with a
- * reference has no positive starting weight (zero and negatives count as missing). The kg of a `free` or
- * `wave` slot is the one of the file (null when no weights travel); a cycle takes its weeks from
- * the starting weight and keeps that kg as it came.
+ * writing:
+ * - `unknownExercise` when an exercise is nowhere;
+ * - `invalidStartWeight`, with `slot`, when a starting weight is not a valid kg;
+ * - `missingStartWeight`, with `slot`, when a cycle with a reference has no positive starting
+ *   weight (zero and negatives count as missing);
+ * - `weeksTooLong`, with `slot`, when the weeks to save, or their relative form (what exporting
+ *   without weights writes), pass `MAX_WAVE_WEEKS_CHARS`.
+ *
+ * The kg of a `free` or `wave` slot is the one of the file (null when no weights travel); a
+ * cycle takes its weeks from the starting weight and keeps that kg as it came.
  */
 export function importRoutine<R>(
   db: AppDatabase<R>,
@@ -181,16 +191,25 @@ export function importRoutine<R>(
   const { plan } = planExercises(db, routine, newId);
   if (plan.unknown.length > 0) throw new RoutineImportError('unknownExercise');
 
-  const starts = routine.slots.map((slot, index) => {
-    const value = startKg[index] ?? null;
-    if (value !== null && !kg.safeParse(value).success) {
+  const prepared = routine.slots.map((slot, index) => {
+    const start = startKg[index] ?? null;
+    if (start !== null && !kg.safeParse(start).success) {
       throw new RoutineImportError('invalidStartWeight', index);
     }
     const needed = slot.mode === 'wave' && waveReference(slot.weeks) !== null;
-    if (needed && (value === null || value <= 0)) {
+    if (needed && (start === null || start <= 0)) {
       throw new RoutineImportError('missingStartWeight', index);
     }
-    return value;
+
+    let weeks = slot.weeks;
+    if (slot.mode === 'wave') {
+      const reference = waveReference(weeks);
+      if (reference !== null && start !== null && !(routine.weights && start === reference)) {
+        weeks = absoluteWeeks(routine.weights ? relativeWeeks(weeks) : weeks, start);
+      }
+    }
+    if (!fitsWeeks(weeks)) throw new RoutineImportError('weeksTooLong', index);
+    return { start, weeks };
   });
 
   const at = toLocalIso(now);
@@ -266,21 +285,8 @@ export function importRoutine<R>(
       const dayId = dayIds.get(slot.day)!;
       const position = placed.get(dayId) ?? 0;
       placed.set(dayId, position + 1);
-      const start = starts[index] ?? null;
-
-      let slotKg: number | null;
-      let weeks = slot.weeks;
-      if (slot.mode === 'free') {
-        slotKg = slot.kg;
-      } else if (slot.mode === 'wave') {
-        slotKg = slot.kg;
-        const reference = waveReference(weeks);
-        if (reference !== null && start !== null && !(routine.weights && start === reference)) {
-          weeks = absoluteWeeks(routine.weights ? relativeWeeks(weeks) : weeks, start);
-        }
-      } else {
-        slotKg = start;
-      }
+      const { start, weeks } = prepared[index]!;
+      const slotKg = slot.mode === 'free' || slot.mode === 'wave' ? slot.kg : start;
 
       tx.insert(slots)
         .values(
