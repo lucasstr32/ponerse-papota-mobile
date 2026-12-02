@@ -13,7 +13,11 @@ import {
 jest.mock('expo-sharing', () => ({ shareAsync: jest.fn() }));
 jest.mock('expo-file-system', () => {
   const calls: string[] = [];
-  const state = { exists: true, size: 100, text: 'contents' as string | Error };
+  const state = {
+    exists: true,
+    size: 100 as number | null,
+    text: 'contents' as string | Error,
+  };
   class FakeDirectory {
     constructor(...parts: unknown[]) {
       calls.push(`dir:${parts.map((p) => (typeof p === 'string' ? p : 'cache')).join('/')}`);
@@ -61,7 +65,7 @@ jest.mock('expo-file-system', () => {
 
 const fs = jest.requireMock('expo-file-system') as {
   __calls: string[];
-  __state: { exists: boolean; size: number; text: string | Error };
+  __state: { exists: boolean; size: number | null; text: string | Error };
 };
 const share = Sharing.shareAsync as unknown as jest.Mock;
 const pickFile = File.pickFileAsync as unknown as jest.Mock;
@@ -136,6 +140,22 @@ describe('readRoutineFile', () => {
     fs.__state.size = MAX_ROUTINE_FILE_BYTES + 1;
     expect(await readRoutineFile('content://x')).toEqual({ status: 'tooLarge' });
     expect(fs.__calls).not.toContain('file.text');
+  });
+
+  it('fails when the size is not a finite number, without reading', async () => {
+    fs.__state.size = null;
+    expect(await readRoutineFile('content://x')).toEqual({ status: 'failed' });
+    expect(fs.__calls).not.toContain('file.text');
+    fs.__state.size = Number.NaN;
+    expect(await readRoutineFile('content://x')).toEqual({ status: 'failed' });
+  });
+
+  it('measures the text when the size is unknown (0)', async () => {
+    fs.__state.size = 0;
+    fs.__state.text = 'x'.repeat(MAX_ROUTINE_FILE_BYTES + 1);
+    expect(await readRoutineFile('content://x')).toEqual({ status: 'tooLarge' });
+    fs.__state.text = 'contents';
+    expect(await readRoutineFile('content://x')).toEqual({ status: 'opened', text: 'contents' });
   });
 
   it('reports a failure when the file cannot be read', async () => {

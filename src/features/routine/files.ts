@@ -52,9 +52,18 @@ export async function shareRoutineText(
   }
 }
 
+/**
+ * A `size` that is not a finite number is a failure. A `size` of 0 counts as unknown, so the text
+ * is measured after reading: UTF-16 units never outnumber the UTF-8 bytes, so a valid file is
+ * never rejected.
+ */
 async function readFile(file: File): Promise<OpenResult> {
-  if (file.size > MAX_ROUTINE_FILE_BYTES) return { status: 'tooLarge' };
-  return { status: 'opened', text: await file.text() };
+  const size: unknown = file.size;
+  if (typeof size !== 'number' || !Number.isFinite(size)) return { status: 'failed' };
+  if (size > MAX_ROUTINE_FILE_BYTES) return { status: 'tooLarge' };
+  const text = await file.text();
+  if (text.length > MAX_ROUTINE_FILE_BYTES) return { status: 'tooLarge' };
+  return { status: 'opened', text };
 }
 
 /** Reads the file behind a `content://` or `file://` URI. A file over the limit is not read. */
