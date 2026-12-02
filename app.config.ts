@@ -37,6 +37,17 @@ const config: ExpoConfig = {
     allowBackup: false,
     // The dev client needs the network to reach Metro; other builds are offline.
     blockedPermissions: variant === 'development' ? [] : ['android.permission.INTERNET'],
+    // Opens a routine file that another app shares (WhatsApp, Drive, the file manager).
+    intentFilters: [
+      {
+        action: 'VIEW',
+        category: ['DEFAULT'],
+        data: [
+          { scheme: 'content', mimeType: 'application/octet-stream' },
+          { scheme: 'content', mimeType: 'application/json' },
+        ],
+      },
+    ],
   },
   plugins: [
     'expo-router',

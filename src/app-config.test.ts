@@ -52,6 +52,26 @@ describe('app config', () => {
     ]);
   });
 
+  it.each([undefined, 'development', 'preview', 'production'])(
+    'opens shared routine files with a content filter in variant %s',
+    (variant) => {
+      const filters = loadConfig(variant).android?.intentFilters;
+      expect(filters).toEqual([
+        {
+          action: 'VIEW',
+          category: ['DEFAULT'],
+          data: [
+            { scheme: 'content', mimeType: 'application/octet-stream' },
+            { scheme: 'content', mimeType: 'application/json' },
+          ],
+        },
+      ]);
+      const text = JSON.stringify(filters);
+      expect(text).not.toMatch(/https?"/);
+      expect(text).not.toContain('autoVerify');
+    },
+  );
+
   it('rejects an unknown variant', () => {
     expect(() => loadConfig('staging')).toThrow('Unknown APP_VARIANT');
   });
