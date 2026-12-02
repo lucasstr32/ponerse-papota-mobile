@@ -13,7 +13,7 @@ import {
 } from '@/data/test-db.fixtures';
 import type { RoutineDocument } from '@/data/routine/format';
 import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
-import { relativeWeeks } from '@/domain/routine-weights';
+import { relativeWeeks, waveReference } from '@/domain/routine-weights';
 import { formatWeeks, parseWeeks } from '@/domain/weeks';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
@@ -460,7 +460,7 @@ describe('importRoutine', () => {
       expect(dumpTables(testDb.sqlite)).toEqual(before);
     });
 
-    it.each([null, 0, -5, -10, undefined])(
+    it.each([null, 0, -5, -200, undefined])(
       'refuses a cycle without a starting weight (%s), and writes nothing',
       (value) => {
         const before = dumpTables(testDb.sqlite);
@@ -471,10 +471,16 @@ describe('importRoutine', () => {
         } catch (error) {
           caught = error;
         }
+        expect(caught).toBeInstanceOf(RoutineImportError);
         expect(caught).toMatchObject({ code: 'missingStartWeight', slot: 0 });
         expect(dumpTables(testDb.sqlite)).toEqual(before);
       },
     );
+
+    it('takes the smallest valid weight as a starting weight', () => {
+      const { programId } = run(valid(), { startKg: [0.01, 60, 40] });
+      expect(waveReference(slotsOf(programId)[0]!.weeks)).toBe(0.01);
+    });
 
     it('says which cycle has no starting weight', () => {
       const before = dumpTables(testDb.sqlite);
@@ -487,6 +493,7 @@ describe('importRoutine', () => {
       } catch (error) {
         caught = error;
       }
+      expect(caught).toBeInstanceOf(RoutineImportError);
       expect(caught).toMatchObject({ code: 'missingStartWeight', slot: 2 });
       expect(dumpTables(testDb.sqlite)).toEqual(before);
     });
