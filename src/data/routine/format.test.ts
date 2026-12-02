@@ -33,7 +33,7 @@ function change(edit: (doc: RoutineDocument) => void): RoutineDocument {
 }
 
 describe('shareableVideoUrl', () => {
-  it.each(['https://x.y/v', 'HTTP://x.y'])('keeps the web link %s', (url) => {
+  it.each(['https://x.y/v', 'HTTP://x.y', 'hTtPs://x'])('keeps the web link %s', (url) => {
     expect(shareableVideoUrl(url)).toBe(url);
   });
 
@@ -44,6 +44,12 @@ describe('shareableVideoUrl', () => {
     'x.y/v',
     '',
     '  https://x',
+    'https:x',
+    'http:/x',
+    'https:\\\\x',
+    '\thttps://x',
+    '\nhttps://x',
+    'httpx://x',
     null,
   ])('drops %j', (url) => {
     expect(shareableVideoUrl(url)).toBeNull();
