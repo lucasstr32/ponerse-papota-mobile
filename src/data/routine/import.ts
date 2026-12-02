@@ -149,7 +149,7 @@ function fitsWeeks(text: string): boolean {
 }
 
 export class RoutineImportError extends Error {
-  /** `slot` is the index in the file of the slot a starting weight or its weeks come from, if any. */
+  /** `slot` is the index in the file of the slot a starting weight or weeks come from, if any. */
   constructor(
     readonly code: RoutineImportErrorCode,
     readonly slot: number | null = null,

@@ -13,7 +13,8 @@ export interface WaveSegment {
 export type WaveWeek = WaveSegment[];
 
 // Lowercasing the line first keeps "Á" handling out of the regex flags (Hermes).
-// The lookbehind keeps a failed match from restarting inside a run of digits: linear time on any text.
+// The lookbehind keeps a failed match from restarting inside a run of digits: linear time on any
+// text.
 const SEGMENT = /(?<!\d)(\d+)\s*[x×]\s*(máx|max|\d+(?:\s*[–-]\s*\d+)?)\s*@\s*(\d+(?:[.,]\d+)?%?)/gi;
 const RANGE = /^(\d+)\s*[–-]\s*(\d+)$/;
 

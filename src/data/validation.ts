@@ -35,8 +35,9 @@ export const reps = boundedInt(1, 999);
 export const weeks = boundedInt(1, 12);
 
 /**
- * The longest weekly wave text of a slot, in characters. The seed has 4 lines of 20 or fewer; a
- * future editor with 52 weeks of about 75 characters fits, and it uses this same limit.
+ * The longest weekly wave text of a slot, in characters. A block has at most 12 weeks (`weeks`);
+ * 12 lines of about 75 characters take about 900. The rest is room for the `+` and decimals that
+ * rewriting adds; import and export check the rewritten text against this limit.
  */
 export const MAX_WAVE_WEEKS_CHARS = 4000;
 export const waveWeeksText = z.string().max(MAX_WAVE_WEEKS_CHARS);
