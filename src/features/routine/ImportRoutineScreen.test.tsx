@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { StrictMode } from 'react';
 import { AccessibilityInfo, Alert } from 'react-native';
 
 import { minimalBackup } from '@/data/backup/backup.fixtures';
@@ -579,11 +580,46 @@ describe('without a file from another app', () => {
   });
 });
 
-it('reads the file only once', async () => {
+it('reads the file only once, also when the effects run twice', async () => {
   opens(withoutWeights());
-  await renderScreen();
+  await render(
+    <StrictMode>
+      <ImportRoutineScreen
+        database={() => Promise.resolve(testDb.db as never)}
+        files={{ readRoutineFile: read, pickRoutineFile: pick }}
+        now={() => NOW}
+        newId={() => `n${String(++counter).padStart(6, '0')}`}
+      />
+    </StrictMode>,
+  );
   await screen.findByText(t.weightsTitle);
   await act(async () => undefined);
   expect(read).toHaveBeenCalledTimes(1);
   expect(read).toHaveBeenCalledWith('content://x/a.gymroutine');
+});
+
+describe('errors that come by intent or at the end', () => {
+  it('goes home from a file that is too large', async () => {
+    read.mockResolvedValue({ status: 'tooLarge' });
+    await renderScreen();
+    await screen.findByText(text.errors.tooLarge);
+    await press(t.goHome);
+    expect(router.replace).toHaveBeenCalledWith('/');
+  });
+
+  it('keeps the review and says so when an exercise turns out unknown while importing', async () => {
+    await review(withoutWeights());
+    await type(0, '80');
+    importMock.mockImplementation(() => {
+      throw new RoutineImportError('unknownExercise', null);
+    });
+    const before = state();
+    await press(t.importButton);
+    await waitFor(() =>
+      expect(screen.getByTestId('import-status')).toHaveTextContent(text.errors.unknownExercise),
+    );
+    expect(screen.getByText(t.weightsTitle)).toBeTruthy();
+    expect(button(t.importButton)).toBeEnabled();
+    expect(state()).toEqual(before);
+  });
 });
