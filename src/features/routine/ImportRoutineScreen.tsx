@@ -70,8 +70,10 @@ export function ImportRoutineScreen({
   newId = createId,
 }: ImportRoutineScreenProps) {
   const colors = useThemeColors();
-  const params = useLocalSearchParams<{ uri?: string | string[] }>();
+  const params = useLocalSearchParams<{ uri?: string | string[]; at?: string | string[] }>();
   const uri = typeof params.uri === 'string' ? params.uri : null;
+  // The same file opened again comes with a new `at`, and is read again.
+  const key = uri === null ? null : `${uri}#${typeof params.at === 'string' ? params.at : ''}`;
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +82,7 @@ export function ImportRoutineScreen({
   const [fieldErrors, setFieldErrors] = useState<Record<number, string>>({});
   const [doneText, setDoneText] = useState('');
   const running = useRef(false);
-  const readUri = useRef<string | null>(null);
+  const readKey = useRef<string | null>(null);
   const title = useRef<ComponentRef<typeof Text>>(null);
 
   const announced = useRef<Review | null>(null);
@@ -162,12 +164,17 @@ export function ImportRoutineScreen({
   }
 
   useEffect(() => {
-    if (uri === null || readUri.current === uri) return;
-    readUri.current = uri;
+    // A file that arrives during an action waits: the end of the action changes `phase` and this
+    // runs again.
+    if (uri === null || key === readKey.current || phase === 'working') return;
+    readKey.current = key;
+    setReview(null);
+    setFieldErrors({});
+    setError(null);
     void run(() => open(() => files.readRoutineFile(uri)));
-    // Reads once per uri; the helpers do not change what it reads.
+    // Reads once per file; the helpers do not change what it reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uri]);
+  }, [key, phase]);
 
   function describe(item: StartWeight) {
     return { exercise: item.exercise, day: item.day };

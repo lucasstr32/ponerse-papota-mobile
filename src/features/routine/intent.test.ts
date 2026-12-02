@@ -15,6 +15,21 @@ describe('routeForSystemPath', () => {
     expect(uriOf(routeForSystemPath(uri))).toBe(uri);
   });
 
+  it('gives a different route each time the same file arrives', () => {
+    const uri = 'content://media/external/file/42';
+    const first = routeForSystemPath(uri);
+    const second = routeForSystemPath(uri);
+    expect(uriOf(first)).toBe(uri);
+    expect(uriOf(second)).toBe(uri);
+    const at = (route: string) => Number(new URLSearchParams(route.split('?')[1]).get('at'));
+    for (const value of [at(first), at(second)]) {
+      expect(Number.isInteger(value)).toBe(true);
+      expect(value).toBeGreaterThan(0);
+    }
+    expect(at(second)).not.toBe(at(first));
+    expect(second).not.toBe(first);
+  });
+
   it.each([
     'gymtracker-development://expo-development-client/?url=http%3A%2F%2F192.168.0.2%3A8081',
     'gymtracker://backup',

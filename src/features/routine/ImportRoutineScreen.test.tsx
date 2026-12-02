@@ -379,6 +379,63 @@ describe('importing', () => {
   });
 });
 
+describe('a file that arrives while the screen is open', () => {
+  const URI = 'content://x/a.gymroutine';
+
+  function element() {
+    return (
+      <ImportRoutineScreen
+        database={() => Promise.resolve(testDb.db as never)}
+        files={{ readRoutineFile: read, pickRoutineFile: pick }}
+        now={() => NOW}
+        newId={() => `n${String(++counter).padStart(6, '0')}`}
+      />
+    );
+  }
+
+  function readyCalls(name: string) {
+    return announce.mock.calls.filter(([said]) => said === fill(t.ready, { name })).length;
+  }
+
+  it('reads the same file again when it is opened again after the import', async () => {
+    params.mockReturnValue({ uri: URI, at: '1' });
+    await review(withoutWeights());
+    await type(0, '80');
+    await press(t.importButton);
+    await screen.findByText(fill(t.doneActive, { name: 'Programa' }));
+    expect(read).toHaveBeenCalledTimes(1);
+
+    params.mockReturnValue({ uri: URI, at: '2' });
+    await screen.rerender(element());
+    await screen.findByText(t.weightsTitle);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(fill(t.doneActive, { name: 'Programa' }))).toBeNull();
+    expect(readyCalls('Programa')).toBe(2);
+  });
+
+  it('reads a file that arrives during a read when the first one ends', async () => {
+    let finish: (result: OpenResult) => void = () => undefined;
+    read.mockReturnValueOnce(new Promise<OpenResult>((resolve) => (finish = resolve)));
+    params.mockReturnValue({ uri: URI, at: '1' });
+    await renderScreen();
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+
+    params.mockReturnValue({ uri: URI, at: '2' });
+    read.mockResolvedValue({
+      status: 'opened',
+      text: withoutWeights((doc) => (doc.program.name = 'Otra')),
+    });
+    await screen.rerender(element());
+    expect(read).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish({ status: 'opened', text: withoutWeights() }));
+    expect(await screen.findByText('Rutina: Otra')).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(readyCalls('Programa')).toBe(1);
+    expect(readyCalls('Otra')).toBe(1);
+  });
+});
+
 describe('the status line', () => {
   function status() {
     return screen.getByTestId('import-status');
