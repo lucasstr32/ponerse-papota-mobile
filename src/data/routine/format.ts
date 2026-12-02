@@ -109,6 +109,10 @@ export type RoutineDocument = z.infer<typeof routineShape>;
 type Path = (string | number)[];
 type Report = (message: string, path: Path) => void;
 
+/**
+ * Runs only on typed data: zod skips refinements after a type issue and runs them after range
+ * checks, whose data keeps its shape. It must not throw.
+ */
 function checkIntegrity(doc: RoutineDocument, report: Report): void {
   // T1: day references are unique.
   const refs = new Set<string>();
@@ -213,12 +217,7 @@ export function parseRoutine(input: string): RoutineParseResult {
     return fail('newerVersion');
   }
 
-  let result: ReturnType<typeof routineDocument.safeParse>;
-  try {
-    result = routineDocument.safeParse(value);
-  } catch {
-    return fail('invalid');
-  }
+  const result = routineDocument.safeParse(value);
   if (result.success) return { ok: true, routine: result.data };
   return fail(
     'invalid',

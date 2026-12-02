@@ -5,6 +5,7 @@ import { serializeBackup } from '@/data/backup/format';
 import {
   MAX_ROUTINE_CHARS,
   parseRoutine,
+  ROUTINE_FORMAT,
   ROUTINE_VERSION,
   serializeRoutine,
   shareableVideoUrl,
@@ -198,14 +199,41 @@ describe('parseRoutine', () => {
     assert(property(jsonValue(), (value) => void parseRoutine(JSON.stringify(value))));
   });
 
-  it('never throws on a routine with one field damaged', () => {
+  it('never throws on a routine with one field damaged, and says what is wrong', () => {
     assert(
       property(routineArb, jsonValue(), (doc, junk) => {
         for (const key of Object.keys(doc)) {
-          void parse({ ...doc, [key]: junk });
+          const result = parse({ ...doc, [key]: junk });
+          if (key === 'format') {
+            if (junk !== ROUTINE_FORMAT) {
+              expect(result).toMatchObject({ ok: false });
+              expect(['notARoutine', 'isBackup']).toContain((result as { error: string }).error);
+            }
+          } else if (key === 'version') {
+            if (junk !== ROUTINE_VERSION) {
+              expect(result).toMatchObject({ ok: false });
+              expect(['invalid', 'newerVersion']).toContain((result as { error: string }).error);
+            }
+          } else if (!result.ok) {
+            // A damaged value can still be valid (an empty list of blocks, for one).
+            expect(result.error).toBe('invalid');
+            expect(result.issues.length).toBeGreaterThan(0);
+          }
         }
       }),
       { numRuns: 50 },
     );
+  });
+
+  it('checks integrity even when a range check fails', () => {
+    const issues = issuesOf(
+      change((doc) => {
+        doc.days = [{ ref: 'd1', name: 'Pierna', weekday: 1 }];
+        doc.slots[1]!.kg = 1.234;
+        doc.slots[0]!.day = 'ghost';
+      }),
+    );
+    expect(issues).toContainEqual(expect.stringMatching(/^slots\.1\.kg: /));
+    expect(issues).toContain('slots.0.day: Points to a day that is not in the file');
   });
 });
