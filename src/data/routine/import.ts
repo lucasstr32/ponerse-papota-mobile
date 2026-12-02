@@ -167,7 +167,9 @@ export interface RoutineImportOptions {
  * Adds the routine as a new program, with new ids, the starting weights of the user and a block
  * that starts now. The exercises it needs are added, reused or restored from the catalog. In one
  * transaction: if anything fails nothing is written. It throws `RoutineImportError` before
- * writing when an exercise is nowhere or a cycle has no starting weight. The kg of a `free` or
+ * writing: `unknownExercise` when an exercise is nowhere; `invalidStartWeight`, with `slot`, when a
+ * starting weight is not a valid kg; and `missingStartWeight`, with `slot`, when a cycle with a
+ * reference has no positive starting weight (zero and negatives count as missing). The kg of a `free` or
  * `wave` slot is the one of the file (null when no weights travel); a cycle takes its weeks from
  * the starting weight and keeps that kg as it came.
  */
@@ -186,7 +188,7 @@ export function importRoutine<R>(
     }
     const needed = slot.mode === 'wave' && waveReference(slot.weeks) !== null;
     if (needed && (value === null || value <= 0)) {
-      throw new RoutineImportError('missingStartWeight');
+      throw new RoutineImportError('missingStartWeight', index);
     }
     return value;
   });

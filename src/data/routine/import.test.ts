@@ -457,21 +457,36 @@ describe('importRoutine', () => {
       expect(dumpTables(testDb.sqlite)).toEqual(before);
     });
 
-    it.each([null, 0, -5, undefined])(
+    it.each([null, 0, -5, -10, undefined])(
       'refuses a cycle without a starting weight (%s), and writes nothing',
       (value) => {
         const before = dumpTables(testDb.sqlite);
         const startKg = value === undefined ? [] : [value, 60, 40];
-        let code = '';
+        let caught: unknown;
         try {
           run(valid(), { startKg });
         } catch (error) {
-          code = (error as RoutineImportError).code;
+          caught = error;
         }
-        expect(code).toBe('missingStartWeight');
+        expect(caught).toMatchObject({ code: 'missingStartWeight', slot: 0 });
         expect(dumpTables(testDb.sqlite)).toEqual(before);
       },
     );
+
+    it('says which cycle has no starting weight', () => {
+      const before = dumpTables(testDb.sqlite);
+      const doc = valid((d) => {
+        d.slots[2] = { ...d.slots[0]! };
+      });
+      let caught: unknown;
+      try {
+        run(doc, { startKg: [75, 60, null] });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toMatchObject({ code: 'missingStartWeight', slot: 2 });
+      expect(dumpTables(testDb.sqlite)).toEqual(before);
+    });
 
     it.each([
       [1.234, 1],
