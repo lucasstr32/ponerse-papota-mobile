@@ -58,6 +58,7 @@ describe('previewRoutineImport', () => {
         restoredBase: [],
         unknown: [],
       },
+      slotExercises: ['Sentadilla trasera', 'Press banca', 'Press propio'],
       startWeights: [
         {
           slot: 0,

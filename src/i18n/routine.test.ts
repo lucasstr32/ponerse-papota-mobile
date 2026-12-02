@@ -33,6 +33,7 @@ function preview(over: Partial<RoutinePreview> = {}): RoutinePreview {
       restoredBase: [],
       unknown: [],
     },
+    slotExercises: [],
     startWeights: [],
     ...over,
   };

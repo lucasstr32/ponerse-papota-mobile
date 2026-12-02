@@ -200,9 +200,7 @@ export function ImportRoutineScreen({
             return 'review';
           }
           if (cause.code === 'weeksTooLong' && slot) {
-            const exercise =
-              routine.customExercises.find((row) => row.id === slot.exerciseId)?.name ??
-              slot.exerciseId;
+            const exercise = preview.slotExercises[cause.slot ?? -1] ?? slot.exerciseId;
             setError(fill(text.errors.weeksTooLongImport, { exercise }));
             return 'review';
           }

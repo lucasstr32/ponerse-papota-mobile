@@ -334,6 +334,25 @@ describe('importing', () => {
     expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
   });
 
+  it('names the exercise by its name when a slot without a field has weeks too long', async () => {
+    await review(
+      withoutWeights((doc) => {
+        doc.slots[1]!.mode = 'free';
+        doc.slots[1]!.kg = null;
+      }),
+    );
+    expect(screen.queryByLabelText(labels()[1]!)).toBeNull();
+    await type(0, '80');
+    importMock.mockImplementation(() => {
+      throw new RoutineImportError('weeksTooLong', 1);
+    });
+    await press(t.importButton);
+    expect(
+      await screen.findByText(fill(text.errors.weeksTooLongImport, { exercise: 'Press banca' })),
+    ).toBeTruthy();
+    expect(screen.queryByText(fill(text.errors.weeksTooLongImport, { exercise: 'bp' }))).toBeNull();
+  });
+
   it('shows a general failure when the weeks error names no slot', async () => {
     await review(withoutWeights());
     await type(0, '80');

@@ -68,6 +68,8 @@ export interface RoutinePreview {
     /** Ids that are neither on the phone nor in the catalog. */
     unknown: string[];
   };
+  /** The name of the exercise of each slot of the file, by slot index. */
+  slotExercises: string[];
   startWeights: StartWeight[];
 }
 
@@ -136,6 +138,7 @@ export function previewRoutineImport<R>(db: AppDatabase<R>, routine: ValidRoutin
       restoredBase: plan.restoreBase.map(nameOf),
       unknown: plan.unknown,
     },
+    slotExercises: routine.slots.map((slot) => nameOf(slot.exerciseId)),
     startWeights,
   };
 }
