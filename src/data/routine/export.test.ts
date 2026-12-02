@@ -12,10 +12,12 @@ import {
   adjustmentLogs,
   blocks,
   days,
+  entries,
   exercises,
   goals,
   programs,
   sessions,
+  setLogs,
   slots,
 } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
@@ -296,6 +298,10 @@ describe('what never leaves the phone', () => {
     'uid',
     'programId',
     'dayId',
+    'entries',
+    'setLogs',
+    'sessionId',
+    'entryId',
   ];
 
   function plantSentinels(): void {
@@ -324,6 +330,19 @@ describe('what never leaves the phone', () => {
       .values({ ...backup.sessions[0]!, programId, note: 'NOTA-SECRETA' })
       .run();
     testDb.db
+      .insert(entries)
+      .values({ ...backup.entries[0]!, slotUid: 'id7', note: 'NOTA-ENTRADA' })
+      .run();
+    testDb.db
+      .insert(setLogs)
+      .values({
+        ...backup.setLogs[0]!,
+        entryId: backup.entries[0]!.id,
+        kg: 444.44,
+        targetReps: 'REPS-SECRETAS',
+      })
+      .run();
+    testDb.db
       .insert(adjustmentLogs)
       .values({ ...backup.adjustments[0]!, slotUid: 'id7' })
       .run();
@@ -333,7 +352,16 @@ describe('what never leaves the phone', () => {
   it.each([true, false])('keeps history and personal data out (weights: %s)', (includeWeights) => {
     plantSentinels();
     const text = serializeRoutine(exportRoutine(testDb.db, programId, { includeWeights }));
-    for (const sentinel of ['7.77', '123.45', 'NOTA-SECRETA', '2001-', '321.5']) {
+    for (const sentinel of [
+      '7.77',
+      '123.45',
+      'NOTA-SECRETA',
+      '2001-',
+      '321.5',
+      'NOTA-ENTRADA',
+      '444.44',
+      'REPS-SECRETAS',
+    ]) {
       expect(text).not.toContain(sentinel);
     }
     for (const key of FORBIDDEN_KEYS) expect(text).not.toContain(`"${key}"`);
