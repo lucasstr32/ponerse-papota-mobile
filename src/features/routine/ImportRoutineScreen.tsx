@@ -94,6 +94,14 @@ export function ImportRoutineScreen({
     if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
   }, [reviewing, review]);
 
+  const inputs = useRef(new Map<number, ComponentRef<typeof TextInput>>());
+  useEffect(() => {
+    if (!review) return;
+    const first = review.preview.startWeights.find((item) => fieldErrors[item.slot] !== undefined);
+    const input = first ? inputs.current.get(first.slot) : undefined;
+    if (input) AccessibilityInfo.sendAccessibilityEvent(input, 'focus');
+  }, [fieldErrors, review]);
+
   function fail(code: RoutineErrorCode) {
     setError(routineErrorText(code));
     setPhase('error');
@@ -235,6 +243,12 @@ export function ImportRoutineScreen({
   const working = phase === 'working';
   const hasActive = review?.preview.activeProgramName != null;
   const failure = error ?? (Object.keys(fieldErrors).length > 0 ? t.fieldsSummary : null);
+  const showsFailure = !working && phase !== 'done' && failure !== null;
+  const statusText = working
+    ? strings.backup.working
+    : phase === 'done'
+      ? doneText
+      : (failure ?? '');
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -252,13 +266,14 @@ export function ImportRoutineScreen({
           <Button label={t.pick} onPress={() => void run(() => open(files.pickRoutineFile))} />
         ) : null}
 
-        {working ? <Text style={{ color: colors.muted }}>{strings.backup.working}</Text> : null}
-
-        {failure !== null && phase !== 'done' ? (
-          <Text accessibilityRole="alert" style={{ color: colors.danger }}>
-            {failure}
-          </Text>
-        ) : null}
+        <Text
+          testID="import-status"
+          accessibilityLiveRegion="polite"
+          accessibilityRole={showsFailure ? 'alert' : undefined}
+          style={{ color: working ? colors.muted : showsFailure ? colors.danger : colors.text }}
+        >
+          {statusText}
+        </Text>
 
         {phase === 'error' && uri !== null ? (
           <Button label={t.goHome} variant="plain" onPress={() => router.replace('/')} />
@@ -285,6 +300,10 @@ export function ImportRoutineScreen({
                   <View key={item.slot} style={styles.field}>
                     <Text style={{ color: colors.text }}>{`${item.exercise} (${item.day})`}</Text>
                     <TextInput
+                      ref={(input) => {
+                        if (input) inputs.current.set(item.slot, input);
+                        else inputs.current.delete(item.slot);
+                      }}
                       accessibilityLabel={startWeightLabel(item)}
                       keyboardType="decimal-pad"
                       value={values[item.slot] ?? ''}
@@ -341,14 +360,7 @@ export function ImportRoutineScreen({
           </View>
         ) : null}
 
-        {phase === 'done' ? (
-          <View style={styles.section}>
-            <Text accessibilityLiveRegion="polite" style={{ color: colors.text }}>
-              {doneText}
-            </Text>
-            <Button label={t.goHome} onPress={() => router.replace('/')} />
-          </View>
-        ) : null}
+        {phase === 'done' ? <Button label={t.goHome} onPress={() => router.replace('/')} /> : null}
       </ScrollView>
     </SafeAreaView>
   );

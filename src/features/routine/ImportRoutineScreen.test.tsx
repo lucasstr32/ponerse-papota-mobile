@@ -316,7 +316,10 @@ describe('importing', () => {
     expect(await screen.findAllByText(t.weeksTooLongField)).toBeTruthy();
     const ready = fill(t.ready, { name: 'Programa' });
     expect(announce.mock.calls.filter(([said]) => said === ready)).toHaveLength(1);
-    expect(focus).toHaveBeenCalledTimes(1);
+    const onTitle = focus.mock.calls.filter(
+      ([target]) => target.props.accessibilityRole === 'header',
+    );
+    expect(onTitle).toHaveLength(1);
     expect(state()).toEqual(before);
     expect(screen.queryByText(fill(t.doneActive, { name: 'Programa' }))).toBeNull();
   });
@@ -373,6 +376,63 @@ describe('importing', () => {
     await press(t.importButton);
     expect(await screen.findByText(text.errors.failed)).toBeTruthy();
     expect(state()).toEqual(before);
+  });
+});
+
+describe('the status line', () => {
+  function status() {
+    return screen.getByTestId('import-status');
+  }
+
+  it('is always there, empty, and a polite live region', async () => {
+    params.mockReturnValue({});
+    await renderScreen();
+    expect(status()).toHaveTextContent('');
+    expect(status().props.accessibilityLiveRegion).toBe('polite');
+    expect(status().props.accessibilityRole).toBeUndefined();
+  });
+
+  it('shows the error of a picked file as an alert, without announcing it a second time', async () => {
+    params.mockReturnValue({});
+    await renderScreen();
+    pick.mockResolvedValue({ status: 'opened', text: '{' });
+    await press(t.pick);
+    await screen.findByText(text.errors.notJson);
+    expect(status()).toHaveTextContent(text.errors.notJson);
+    expect(status().props.accessibilityRole).toBe('alert');
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('shows the error of a file that comes by intent', async () => {
+    read.mockResolvedValue({ status: 'tooLarge' });
+    await renderScreen();
+    await screen.findByText(text.errors.tooLarge);
+    expect(status()).toHaveTextContent(text.errors.tooLarge);
+  });
+
+  it('shows the final message, and only there', async () => {
+    await review(withoutWeights());
+    await type(0, '80');
+    await press(t.importButton);
+    const done = fill(t.doneActive, { name: 'Programa' });
+    await screen.findByText(done);
+    expect(status()).toHaveTextContent(done);
+    expect(status().props.accessibilityRole).toBeUndefined();
+    expect(screen.getAllByText(done)).toHaveLength(1);
+  });
+
+  it('shows the summary of the weights and moves focus to the first one with an error', async () => {
+    await review(withoutWeights());
+    await type(1, 'abc');
+    focus.mockClear();
+    await press(t.importButton);
+    await screen.findByText(t.fieldsSummary);
+    expect(status()).toHaveTextContent(t.fieldsSummary);
+    expect(status().props.accessibilityRole).toBe('alert');
+    expect(focus).toHaveBeenCalledTimes(1);
+    const [target, event] = focus.mock.calls.at(-1)!;
+    expect(event).toBe('focus');
+    expect(target.props.accessibilityLabel).toBe(labels()[0]);
   });
 });
 
