@@ -140,10 +140,15 @@ export function previewRoutineImport<R>(db: AppDatabase<R>, routine: ValidRoutin
   };
 }
 
-export type RoutineImportErrorCode = 'unknownExercise' | 'missingStartWeight';
+export type RoutineImportErrorCode =
+  'unknownExercise' | 'missingStartWeight' | 'invalidStartWeight';
 
 export class RoutineImportError extends Error {
-  constructor(readonly code: RoutineImportErrorCode) {
+  /** `slot` is the index in the file of the slot whose starting weight is the problem, if any. */
+  constructor(
+    readonly code: RoutineImportErrorCode,
+    readonly slot: number | null = null,
+  ) {
     super(code);
     this.name = 'RoutineImportError';
   }
@@ -176,7 +181,9 @@ export function importRoutine<R>(
 
   const starts = routine.slots.map((slot, index) => {
     const value = startKg[index] ?? null;
-    if (value !== null) kg.parse(value);
+    if (value !== null && !kg.safeParse(value).success) {
+      throw new RoutineImportError('invalidStartWeight', index);
+    }
     const needed = slot.mode === 'wave' && waveReference(slot.weeks) !== null;
     if (needed && (value === null || value <= 0)) {
       throw new RoutineImportError('missingStartWeight');

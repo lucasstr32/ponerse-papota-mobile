@@ -473,10 +473,21 @@ describe('importRoutine', () => {
       },
     );
 
-    it('refuses a weight that is not a valid kg, and writes nothing', () => {
+    it.each([
+      [1.234, 1],
+      [5000, 2],
+    ])('refuses a weight that is not a valid kg (%s), and writes nothing', (value, index) => {
       const before = dumpTables(testDb.sqlite);
-      expect(() => run(valid(), { startKg: [75, 1.234, 40] })).toThrow();
-      expect(() => run(valid(), { startKg: [75, 5000, 40] })).toThrow();
+      const startKg = [75, 60, 40];
+      startKg[index] = value;
+      let caught: unknown;
+      try {
+        run(valid(), { startKg });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(RoutineImportError);
+      expect(caught).toMatchObject({ code: 'invalidStartWeight', slot: index });
       expect(dumpTables(testDb.sqlite)).toEqual(before);
     });
 
