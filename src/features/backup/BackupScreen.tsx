@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -100,6 +100,16 @@ export function BackupScreen({
   const [message, setMessage] = useState<Message | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const running = useRef(false);
+  const previewTitle = useRef<ComponentRef<typeof Text>>(null);
+
+  const previewing = phase === 'preview';
+  useEffect(() => {
+    if (!previewing) return;
+    AccessibilityInfo.announceForAccessibility(text.previewReady);
+    if (previewTitle.current) {
+      AccessibilityInfo.sendAccessibilityEvent(previewTitle.current, 'focus');
+    }
+  }, [previewing]);
 
   const working = phase === 'working';
   const locked = phase !== 'idle';
@@ -290,6 +300,14 @@ export function BackupScreen({
 
         {pending && phase === 'preview' ? (
           <View style={styles.section}>
+            <Text
+              ref={previewTitle}
+              accessible
+              accessibilityRole="header"
+              style={[styles.subtitle, { color: colors.text }]}
+            >
+              {text.preview.title}
+            </Text>
             {previewLines(pending.preview).map((line) => (
               <Text key={line} style={{ color: colors.text }}>
                 {line}

@@ -31,7 +31,9 @@ export const esAR = {
         'La copia es de una versión más nueva de la app. Actualizala para importarla. Tus datos no cambiaron.',
       readFailed: 'No se pudo leer el archivo. Tus datos no cambiaron.',
     },
+    previewReady: 'Copia lista para importar. Revisá el contenido y elegí cómo importarla.',
     preview: {
+      title: 'Contenido de la copia',
       date: 'Copia del {date}',
       exercises: 'Ejercicios: {total} ({custom} propios)',
       programs: 'Programas: {total}',

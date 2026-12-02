@@ -42,6 +42,7 @@ beforeEach(async () => {
   announce = jest
     .spyOn(AccessibilityInfo, 'announceForAccessibility')
     .mockImplementation(() => undefined);
+  announce.mockClear();
 });
 
 afterEach(() => {
@@ -295,6 +296,40 @@ describe('announcements', () => {
     await renderScreen();
     await press(text.wipe.title);
     expect(announce).toHaveBeenCalledWith(text.wipe.warning);
+  });
+
+  it('announces the preview once and moves focus to its title, each time it opens', async () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+      .mockImplementation(() => undefined);
+    focus.mockClear();
+    await renderScreen();
+    expect(screen.queryByText(text.preview.title)).toBeNull();
+    await importText(serializeBackup(minimalBackup()));
+    await screen.findByText(text.preview.title);
+    expect(screen.getByText(text.preview.title).props.accessibilityRole).toBe('header');
+    expect(announce.mock.calls.filter(([said]) => said === text.previewReady)).toHaveLength(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
+
+    await press(text.cancel);
+    await importText(serializeBackup(minimalBackup()));
+    await screen.findByText(text.preview.title);
+    expect(announce.mock.calls.filter(([said]) => said === text.previewReady)).toHaveLength(2);
+    expect(focus).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not announce the preview again when asking to replace', async () => {
+    const focus = jest
+      .spyOn(AccessibilityInfo, 'sendAccessibilityEvent')
+      .mockImplementation(() => undefined);
+    focus.mockClear();
+    await renderScreen();
+    await importText(serializeBackup(minimalBackup()));
+    await screen.findByText(text.preview.title);
+    await press(text.replace.title);
+    expect(announce.mock.calls.filter(([said]) => said === text.previewReady)).toHaveLength(1);
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 
   it('announces the warning when asking to replace', async () => {
