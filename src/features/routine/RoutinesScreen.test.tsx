@@ -92,6 +92,17 @@ describe('the list', () => {
     expect(screen.getByRole('header', { name: text.title })).toBeTruthy();
   });
 
+  it('says so when the list cannot load', async () => {
+    await render(
+      <RoutinesScreen
+        database={() => Promise.reject(new Error('no database'))}
+        files={{ shareRoutineText: share }}
+      />,
+    );
+    expect(await screen.findByRole('alert', { name: text.listFailed })).toBeTruthy();
+    expect(screen.queryByText(text.shareFailed)).toBeNull();
+  });
+
   it('lists a program and marks the active one', async () => {
     seed();
     await renderScreen();

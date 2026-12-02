@@ -60,7 +60,7 @@ export function RoutinesScreen({
     } catch (error) {
       if (__DEV__) console.warn('[routine]', error);
       setItems([]);
-      setMessage({ text: text.shareFailed, error: true });
+      setMessage({ text: text.listFailed, error: true });
     }
     // The database provider does not change while the screen is open.
     // eslint-disable-next-line react-hooks/exhaustive-deps

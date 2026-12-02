@@ -90,6 +90,7 @@ export const esAR = {
     shareTitle: 'Compartir rutina',
     shared: 'Rutina lista para enviar: {name}.',
     shareFailed: 'No se pudo preparar la rutina para compartir.',
+    listFailed: 'No se pudieron cargar tus rutinas.',
     noDays: 'Agregale al menos un día para poder compartirla.',
     weeksTooLongShare:
       'Las semanas de un ejercicio son demasiado largas para compartir esta rutina.',
