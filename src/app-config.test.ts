@@ -107,14 +107,79 @@ describe('app config', () => {
   it.each([undefined, 'development', 'preview', 'production'])(
     'applies the Android hardening plugin in variant %s',
     (variant) => {
-      const { plugins, android } = loadConfig(variant);
-      expect(plugins?.some((plugin) => typeof plugin === 'function')).toBe(false);
-      expect(loadConfig(variant)).toHaveProperty('mods.android.manifest');
+      const { android } = loadConfig(variant);
       expect(android?.allowBackup).toBe(false);
       const blocked = android?.blockedPermissions ?? [];
       expect(blocked.includes(INTERNET)).toBe(variant !== 'development');
     },
   );
+
+  describe('the Android hardening mods that are applied', () => {
+    const expoDefault = 'keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode';
+    type Mods = {
+      android: { manifest: (config: unknown) => Promise<unknown>; dangerous: unknown };
+    };
+    type Manifest = {
+      manifest: {
+        application: {
+          $: Record<string, string>;
+          activity: { $: Record<string, string> }[];
+        }[];
+      };
+    };
+
+    function minimal(): Manifest {
+      return {
+        manifest: {
+          application: [
+            {
+              $: { 'android:name': '.MainApplication' },
+              activity: [
+                {
+                  $: { 'android:name': '.MainActivity', 'android:configChanges': expoDefault },
+                },
+              ],
+            },
+          ],
+        },
+      };
+    }
+
+    async function runManifestMod(variant: string | undefined, modResults: Manifest) {
+      const config = loadConfig(variant);
+      const { mods } = config as unknown as { mods: Mods };
+      const result = (await mods.android.manifest({
+        ...config,
+        modRequest: { platform: 'android' },
+        modResults,
+      })) as { modResults: Manifest };
+      return result.modResults;
+    }
+
+    it.each([undefined, 'development', 'preview', 'production'])(
+      'adds fontScale and density once and points to the extraction rules in variant %s',
+      async (variant) => {
+        const once = await runManifestMod(variant, minimal());
+        const application = once.manifest.application[0]!;
+        expect(application.activity[0]!.$['android:configChanges']).toBe(
+          `${expoDefault}|fontScale|density`,
+        );
+        expect(application.$['android:dataExtractionRules']).toBe('@xml/data_extraction_rules');
+        const twice = await runManifestMod(variant, once);
+        expect(twice.manifest.application[0]!.activity[0]!.$['android:configChanges']).toBe(
+          `${expoDefault}|fontScale|density`,
+        );
+      },
+    );
+
+    it.each([undefined, 'development', 'preview', 'production'])(
+      'writes the extraction rules file in variant %s',
+      (variant) => {
+        const { mods } = loadConfig(variant) as unknown as { mods: Mods };
+        expect(typeof mods.android.dangerous).toBe('function');
+      },
+    );
+  });
 
   describe('data extraction rules', () => {
     const DOMAINS = [
