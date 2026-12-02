@@ -267,11 +267,11 @@ describe('parseRoutine', () => {
     );
   });
 
-  it('checks integrity even when a range check fails', () => {
+  it.each([1.234, 5000])('checks integrity even when a kg of %s fails its check', (value) => {
     const issues = issuesOf(
       change((doc) => {
         doc.days = [{ ref: 'd1', name: 'Pierna', weekday: 1 }];
-        doc.slots[1]!.kg = 1.234;
+        doc.slots[1]!.kg = value;
         doc.slots[0]!.day = 'ghost';
       }),
     );
