@@ -2,9 +2,13 @@ import { assert, asyncProperty } from 'fast-check';
 import { asc, eq } from 'drizzle-orm';
 
 import { backupArb, minimalBackup, validated } from '@/data/backup/backup.fixtures';
-import type { BackupDocument } from '@/data/backup/format';
 import { replaceAll } from '@/data/backup/import';
-import { currentBlock, exportRoutine } from '@/data/routine/export';
+import {
+  currentBlock,
+  exportRoutine,
+  listPrograms,
+  RoutineExportError,
+} from '@/data/routine/export';
 import { parseRoutine, serializeRoutine } from '@/data/routine/format';
 import { importRoutine, previewRoutineImport } from '@/data/routine/import';
 import { validatedRoutine } from '@/data/routine/routine.fixtures';
@@ -122,9 +126,19 @@ describe('the routine of the starter program with an own exercise', () => {
   });
 });
 
-/** A routine needs at least one day, so a program without days cannot be shared. */
-function withDays(doc: BackupDocument) {
-  return doc.programs.filter((program) => doc.days.some((day) => day.programId === program.id));
+/**
+ * The text of a program, or null if it has no days: a routine needs at least one, so exporting
+ * such a program must be refused.
+ */
+function exportedText(db: TestDatabase, programId: string, includeWeights: boolean): string | null {
+  const item = listPrograms(db.db).find((program) => program.id === programId)!;
+  const run = () => exportRoutine(db.db, programId, { includeWeights });
+  if (item.days === 0) {
+    expect(run).toThrow(RoutineExportError);
+    expect(run).toThrow(expect.objectContaining({ code: 'noDays' }));
+    return null;
+  }
+  return serializeRoutine(run());
 }
 
 describe('any program of any backup', () => {
@@ -147,10 +161,9 @@ describe('any program of any backup', () => {
         replaceAll(target.db, validated({ ...doc, ...EMPTY }));
         let n = 0;
         const newId = () => `new${n++}`;
-        for (const program of withDays(doc)) {
-          const text = serializeRoutine(
-            exportRoutine(source.db, program.id, { includeWeights: true }),
-          );
+        for (const program of doc.programs) {
+          const text = exportedText(source, program.id, true);
+          if (text === null) continue;
           const importedId = importSuggested(target, text, newId);
           expect(normalized(target, importedId)).toEqual(normalized(source, program.id));
         }
@@ -163,10 +176,9 @@ describe('any program of any backup', () => {
     await assert(
       asyncProperty(backupArb, async (doc) => {
         replaceAll(source.db, validated(doc));
-        for (const program of withDays(doc)) {
-          const text = serializeRoutine(
-            exportRoutine(source.db, program.id, { includeWeights: false }),
-          );
+        for (const program of doc.programs) {
+          const text = exportedText(source, program.id, false);
+          if (text === null) continue;
           const routine = validatedRoutine(JSON.parse(text));
           expect(routine.weights).toBe(false);
           for (const slot of routine.slots) {

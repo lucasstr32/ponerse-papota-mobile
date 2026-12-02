@@ -5,19 +5,35 @@ import { ROUTINE_FORMAT, ROUTINE_VERSION, type RoutineDocument } from '@/data/ro
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { relativeWeeks } from '@/domain/routine-weights';
 
+export type RoutineExportErrorCode = 'notFound' | 'noDays';
+
+export class RoutineExportError extends Error {
+  constructor(readonly code: RoutineExportErrorCode) {
+    super(`The routine cannot be exported: ${code}`);
+    this.name = 'RoutineExportError';
+  }
+}
+
 export interface ProgramListItem {
   id: string;
   name: string;
   active: boolean;
+  /** How many days the program has; one without days cannot be shared. */
+  days: number;
 }
 
 /** The programs to choose from: the active one first, then by name and id. */
 export function listPrograms<R>(db: AppDatabase<R>): ProgramListItem[] {
-  return db
+  const rows = db
     .select({ id: programs.id, name: programs.name, active: programs.active })
     .from(programs)
     .orderBy(desc(programs.active), asc(programs.name), asc(programs.id))
     .all();
+  const counts = new Map<string, number>();
+  for (const { programId } of db.select({ programId: days.programId }).from(days).all()) {
+    counts.set(programId, (counts.get(programId) ?? 0) + 1);
+  }
+  return rows.map((row) => ({ ...row, days: counts.get(row.id) ?? 0 }));
 }
 
 /** The block that started last, by instant; the id breaks a tie. It does not change `rows`. */
@@ -33,8 +49,9 @@ export function currentBlock<T extends { id: string; startAt: string }>(
  * The routine of a program as a document: its current block, days, slots and the own exercises
  * the slots use. Every field is copied by name, so nothing else of a row can travel: no history,
  * dates, ids of the plan, offsets, resets or reference maxes. Without `includeWeights` every kg
- * is null and the weeks of a cycle are relative to its first weight. It throws if the program
- * does not exist.
+ * is null and the weeks of a cycle are relative to its first weight. It throws a
+ * `RoutineExportError`: `notFound` if the program does not exist and `noDays` if it has no days,
+ * because a program without days cannot be shared.
  */
 export function exportRoutine<R>(
   db: AppDatabase<R>,
@@ -42,7 +59,7 @@ export function exportRoutine<R>(
   { includeWeights }: { includeWeights: boolean },
 ): RoutineDocument {
   const program = db.select().from(programs).where(eq(programs.id, programId)).get();
-  if (program === undefined) throw new Error('The program does not exist');
+  if (program === undefined) throw new RoutineExportError('notFound');
 
   const current = currentBlock(
     db.select().from(blocks).where(eq(blocks.programId, programId)).all(),
@@ -54,6 +71,7 @@ export function exportRoutine<R>(
     .where(eq(days.programId, programId))
     .orderBy(asc(days.position), asc(days.id))
     .all();
+  if (dayRows.length === 0) throw new RoutineExportError('noDays');
 
   const slotRows = dayRows.flatMap((day) =>
     db

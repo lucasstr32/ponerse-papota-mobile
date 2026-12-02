@@ -1,7 +1,12 @@
 import { eq } from 'drizzle-orm';
 
 import { minimalBackup } from '@/data/backup/backup.fixtures';
-import { currentBlock, exportRoutine, listPrograms } from '@/data/routine/export';
+import {
+  currentBlock,
+  exportRoutine,
+  listPrograms,
+  RoutineExportError,
+} from '@/data/routine/export';
 import { parseRoutine, serializeRoutine } from '@/data/routine/format';
 import {
   adjustmentLogs,
@@ -61,6 +66,17 @@ function addOwnExercises(): void {
     .run();
 }
 
+/** The code of the `RoutineExportError` that `run` throws; it fails if it throws anything else. */
+function exportError(run: () => unknown): string {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof RoutineExportError) return error.code;
+    throw error;
+  }
+  throw new Error('It did not throw');
+}
+
 describe('currentBlock', () => {
   it('gives nothing for no blocks', () => {
     expect(currentBlock([])).toBeUndefined();
@@ -102,10 +118,10 @@ describe('listPrograms', () => {
       ])
       .run();
     expect(listPrograms(testDb.db)).toEqual([
-      { id: programId, name: 'Torso / Pierna — 4 días', active: true },
-      { id: 'a1', name: 'A', active: false },
-      { id: 'a2', name: 'A', active: false },
-      { id: 'b', name: 'B', active: false },
+      { id: programId, name: 'Torso / Pierna — 4 días', active: true, days: 4 },
+      { id: 'a1', name: 'A', active: false, days: 0 },
+      { id: 'a2', name: 'A', active: false, days: 0 },
+      { id: 'b', name: 'B', active: false, days: 0 },
     ]);
   });
 });
@@ -187,7 +203,17 @@ describe('exportRoutine with weights', () => {
   });
 
   it('throws for a program that does not exist', () => {
-    expect(() => exportRoutine(testDb.db, 'ghost', { includeWeights: true })).toThrow();
+    expect(exportError(() => exportRoutine(testDb.db, 'ghost', { includeWeights: true }))).toBe(
+      'notFound',
+    );
+  });
+
+  it('refuses a program without days', () => {
+    testDb.db.delete(slots).run();
+    testDb.db.delete(days).run();
+    expect(exportError(() => exportRoutine(testDb.db, programId, { includeWeights: true }))).toBe(
+      'noDays',
+    );
   });
 });
 
