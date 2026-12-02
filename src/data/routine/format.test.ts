@@ -1,4 +1,4 @@
-import { assert, jsonValue, property, string } from 'fast-check';
+import { assert, jsonValue, property, sample, string } from 'fast-check';
 
 import { minimalBackup } from '@/data/backup/backup.fixtures';
 import { serializeBackup } from '@/data/backup/format';
@@ -64,6 +64,14 @@ describe('parseRoutine', () => {
       }),
       { numRuns: 100 },
     );
+  });
+
+  it('generates routines with percentages, zero weights and junk lines in their weeks', () => {
+    const weeks = sample(routineArb, 200).flatMap((doc) => doc.slots.map((slot) => slot.weeks));
+    const lines = weeks.flatMap((text) => text.split('\n'));
+    expect(lines.some((line) => /@\d+(\.\d+)?%/.test(line))).toBe(true);
+    expect(lines.some((line) => /@0(?![.\d])/.test(line))).toBe(true);
+    expect(lines.some((line) => line !== '' && !line.includes('@'))).toBe(true);
   });
 
   it('ignores a byte order mark at the start', () => {

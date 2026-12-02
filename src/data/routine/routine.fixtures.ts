@@ -1,8 +1,10 @@
 import {
   array,
   boolean,
+  constant,
   constantFrom,
   integer,
+  oneof,
   option,
   record,
   tuple,
@@ -120,15 +122,36 @@ export function validatedRoutine(doc: unknown): ValidRoutine {
 
 const cents = (min: number, max: number) => integer({ min, max }).map((n) => n / 100);
 
+/** A segment in kg (in eighths, zero included) or as a percentage of the reference max. */
 const segmentArb = tuple(
   integer({ min: 1, max: 9 }),
   constantFrom('5', '8–10', 'máx'),
-  integer({ min: 1, max: 4000 }),
-).map(([sets, reps, tenths]) => ({ sets, reps, kg: tenths / 8, pct: false }));
+  oneof(
+    { weight: 1, arbitrary: constant(0) },
+    { weight: 9, arbitrary: integer({ min: 1, max: 4000 }) },
+  ),
+  boolean(),
+).map(([sets, reps, eighths, pct]) =>
+  pct
+    ? { sets, reps, kg: (eighths % 120) + 1, pct: true }
+    : { sets, reps, kg: eighths / 8, pct: false },
+);
 const weekArb = array(segmentArb, { minLength: 1, maxLength: 2 });
-const waveWeeksArb = array(weekArb, { minLength: 1, maxLength: 4 }).map((rows: WaveWeek[]) =>
+const cleanWeeksArb = array(weekArb, { minLength: 1, maxLength: 4 }).map((rows: WaveWeek[]) =>
   formatWeeks(rows),
 );
+
+/** Weeks as text, with a line that is not a week now and then, as a person could write it. */
+export const waveWeeksArb: Arbitrary<string> = tuple(
+  cleanWeeksArb,
+  option(constantFrom('basura', '3x', '@@', '12'), { nil: null }),
+  integer({ min: 0, max: 4 }),
+).map(([text, junk, at]) => {
+  if (junk === null) return text;
+  const lines = text.split('\n');
+  lines.splice(at, 0, junk);
+  return lines.join('\n');
+});
 
 const BASE_IDS = ['bp', 'sq', 'dl'];
 
