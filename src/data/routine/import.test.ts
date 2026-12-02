@@ -367,6 +367,34 @@ describe('importRoutine', () => {
       expect(slotsOf('n0')[1]!.kg).toBe(55);
     });
 
+    it("keeps the author's kg of a cycle when weights travel", () => {
+      const doc = valid((d) => (d.slots[0]!.kg = 42.5));
+      run(doc, { startKg: [80, null, null] });
+      expect(slotsOf('n0')[0]!.kg).toBe(42.5);
+      expect(weeksOf()).toBe(SQUAT_AT_80);
+    });
+
+    it('keeps the kg of a cycle without a reference', () => {
+      const doc = valid((d) => {
+        d.slots[0]!.weeks = '';
+        d.slots[0]!.kg = 50;
+      });
+      run(doc, { startKg: [null, null, null] });
+      expect(slotsOf('n0')[0]!.kg).toBe(50);
+    });
+
+    it('leaves a cycle without a reference for the first session when no weights travel', () => {
+      const doc = valid((d) => {
+        d.weights = false;
+        d.slots[0]!.weeks = '';
+        for (const slot of d.slots) slot.kg = null;
+      });
+      const preview = previewRoutineImport(testDb.db, doc);
+      expect(preview.startWeights.map((w) => w.slot)).toEqual([1, 2]);
+      run(doc, { startKg: [null, null, null] });
+      expect(slotsOf('n0')[0]!.kg).toBeNull();
+    });
+
     it('does not need a weight for a cycle without a reference', () => {
       const doc = valid((d) => (d.slots[0]!.weeks = '4x6@75%'));
       run(doc, { startKg: [null, null, null] });

@@ -41,7 +41,7 @@ afterEach(() => {
 
 /**
  * A program as the routine keeps it: no ids, offsets, resets, reference maxes or dates, only the
- * latest block, and no kg for a cycle (the starting weight lives in its weeks).
+ * latest block.
  */
 function normalized(db: TestDatabase, programId: string) {
   const program = db.db.select().from(programs).where(eq(programs.id, programId)).get()!;
@@ -74,10 +74,7 @@ function normalized(db: TestDatabase, programId: string) {
         .where(eq(slots.dayId, day.id))
         .orderBy(asc(slots.position))
         .all()
-        .map(({ uid, dayId, position, offsetKg, resetAt, ...slot }) => ({
-          ...slot,
-          kg: slot.mode === 'wave' ? null : slot.kg,
-        })),
+        .map(({ uid, dayId, position, offsetKg, resetAt, ...slot }) => slot),
     })),
   };
 }
