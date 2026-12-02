@@ -1,4 +1,15 @@
-import { array, assert, asyncProperty, tuple } from 'fast-check';
+import {
+  array,
+  assert,
+  asyncProperty,
+  boolean,
+  constant,
+  constantFrom,
+  integer,
+  oneof,
+  record,
+  tuple,
+} from 'fast-check';
 import { asc, eq } from 'drizzle-orm';
 
 import { backupArb, minimalBackup, validated } from '@/data/backup/backup.fixtures';
@@ -10,12 +21,18 @@ import {
   RoutineExportError,
 } from '@/data/routine/export';
 import { parseRoutine, serializeRoutine } from '@/data/routine/format';
-import { importRoutine, previewRoutineImport } from '@/data/routine/import';
-import { validatedRoutine, waveWeeksArb } from '@/data/routine/routine.fixtures';
+import { importRoutine, previewRoutineImport, RoutineImportError } from '@/data/routine/import';
+import { minimalRoutine, validatedRoutine, waveWeeksArb } from '@/data/routine/routine.fixtures';
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
-import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import {
+  applyMigrations,
+  createTestDatabase,
+  dumpTables,
+  type TestDatabase,
+} from '@/data/test-db.fixtures';
+import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
 import { snapKg } from '@/domain/math';
 import { waveReference } from '@/domain/routine-weights';
 import { parseWeeks } from '@/domain/weeks';
@@ -316,6 +333,129 @@ describe('any program of any backup', () => {
           }
         }
       }),
+      { numRuns: 25 },
+    );
+  });
+});
+
+describe('weeks near the limit', () => {
+  const segmentArb = record({
+    sets: integer({ min: 1, max: 30 }),
+    reps: oneof(
+      integer({ min: 1, max: 30 }).map(String),
+      tuple(integer({ min: 1, max: 15 }), integer({ min: 16, max: 30 })).map(
+        ([low, high]) => `${low}-${high}`,
+      ),
+      constant('máx'),
+    ),
+    cents: integer({ min: 1, max: 100_000 }),
+    pct: boolean(),
+    comma: boolean(),
+  }).map(({ sets, reps, cents, pct, comma }) => {
+    const kg = String(cents / 100);
+    return `${sets}x${reps}@${comma ? kg.replace('.', ',') : kg}${pct ? '%' : ''}`;
+  });
+
+  /** Separators, one of the three styles or a mix: " + ", "+" without spaces, or a new line. */
+  const separatorsArb = oneof(
+    constantFrom(' + ', '+', '\n').map((one) => [one]),
+    array(constantFrom(' + ', '+', '\n'), { minLength: 2, maxLength: 5 }),
+  );
+
+  /** A text of segments repeated until it is at most `longest` characters, and not much less. */
+  function weeksNear(shortest: number, longest: number) {
+    return tuple(
+      array(segmentArb, { minLength: 1, maxLength: 8 }),
+      separatorsArb,
+      integer({ min: shortest, max: longest }),
+    ).map(([segments, separators, target]) => {
+      let text = '';
+      for (let i = 0; ; i++) {
+        const piece = segments[i % segments.length]!;
+        const next = text === '' ? piece : `${text}${separators[i % separators.length]}${piece}`;
+        if (next.length > target) return text;
+        text = next;
+      }
+    });
+  }
+
+  it('imports and exports again, or refuses with a typed error and writes nothing', async () => {
+    await assert(
+      asyncProperty(
+        tuple(
+          weeksNear(MAX_WAVE_WEEKS_CHARS - 400, MAX_WAVE_WEEKS_CHARS - 10),
+          boolean(),
+          integer({ min: 0, max: 4 }),
+          integer({ min: 1, max: 100_000 }),
+        ),
+        async ([body, weights, choice, cents]) => {
+          const text = weights ? body : `1x1@100 + ${body}`;
+          const doc = minimalRoutine();
+          doc.weights = weights;
+          doc.slots[0]!.weeks = text;
+          if (!weights) for (const slot of doc.slots) slot.kg = null;
+          const parsed = parseRoutine(JSON.stringify(doc));
+          if (!parsed.ok) return;
+
+          const start = [waveReference(text) ?? 75, 0.01, 37.5, 1000, cents / 100][choice]!;
+          const db = await prepared();
+          try {
+            const before = dumpTables(db.sqlite);
+            let importedId: string;
+            try {
+              importedId = importRoutine(db.db, parsed.routine, {
+                startKg: [start, 60, 40],
+                activate: true,
+                now: NOW,
+                newId: counter(),
+              }).programId;
+            } catch (error) {
+              expect(error).toBeInstanceOf(RoutineImportError);
+              expect(error).toMatchObject({ code: 'weeksTooLong', slot: 0 });
+              expect(dumpTables(db.sqlite)).toEqual(before);
+              return;
+            }
+            for (const includeWeights of [true, false]) {
+              const out = serializeRoutine(exportRoutine(db.db, importedId, { includeWeights }));
+              const again = parseRoutine(out);
+              if (!again.ok) throw new Error(`${includeWeights}: ${again.issues.join('; ')}`);
+            }
+          } finally {
+            db.close();
+          }
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
+
+  it('exports a text up to a little over the limit, or refuses it with a typed error', async () => {
+    await assert(
+      asyncProperty(
+        weeksNear(MAX_WAVE_WEEKS_CHARS - 400, MAX_WAVE_WEEKS_CHARS + 400),
+        async (text) => {
+          const db = await prepared();
+          try {
+            const { programId } = seedStarterProgram(db.db, { now: NOW, newId: counter() });
+            const slot = db.db.select().from(slots).all()[0]!;
+            db.db.update(slots).set({ weeks: text }).where(eq(slots.uid, slot.uid)).run();
+            for (const includeWeights of [true, false]) {
+              let out: string;
+              try {
+                out = serializeRoutine(exportRoutine(db.db, programId, { includeWeights }));
+              } catch (error) {
+                expect(error).toBeInstanceOf(RoutineExportError);
+                expect(error).toMatchObject({ code: 'weeksTooLong' });
+                continue;
+              }
+              const again = parseRoutine(out);
+              if (!again.ok) throw new Error(`${includeWeights}: ${again.issues.join('; ')}`);
+            }
+          } finally {
+            db.close();
+          }
+        },
+      ),
       { numRuns: 25 },
     );
   });
