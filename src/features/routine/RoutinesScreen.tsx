@@ -153,12 +153,15 @@ export function RoutinesScreen({
             <Text style={[styles.switchLabel, { color: colors.text }]}>{text.includeWeights}</Text>
             <Switch
               accessibilityLabel={text.includeWeights}
+              accessibilityHint={text.includeWeightsHint}
               value={includeWeights}
               onValueChange={setIncludeWeights}
               disabled={busy}
             />
           </View>
-          <Text style={{ color: colors.muted }}>{text.includeWeightsHint}</Text>
+          <Text importantForAccessibility="no" style={{ color: colors.muted }}>
+            {text.includeWeightsHint}
+          </Text>
         </View>
 
         {items !== null && items.length === 0 ? (

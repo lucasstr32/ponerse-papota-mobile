@@ -103,6 +103,14 @@ describe('the list', () => {
     expect(screen.queryByText(text.shareFailed)).toBeNull();
   });
 
+  it('reads the weights hint with the switch, not twice', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    const toggle = screen.getByLabelText(text.includeWeights);
+    expect(toggle.props.accessibilityHint).toBe(text.includeWeightsHint);
+    expect(screen.getByText(text.includeWeightsHint).props.importantForAccessibility).toBe('no');
+  });
+
   it('lists a program and marks the active one', async () => {
     seed();
     await renderScreen();
