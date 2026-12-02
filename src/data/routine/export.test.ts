@@ -1,0 +1,255 @@
+import { eq } from 'drizzle-orm';
+
+import { minimalBackup } from '@/data/backup/backup.fixtures';
+import { exportRoutine, listPrograms } from '@/data/routine/export';
+import { parseRoutine, serializeRoutine } from '@/data/routine/format';
+import {
+  adjustmentLogs,
+  blocks,
+  days,
+  exercises,
+  goals,
+  programs,
+  sessions,
+  slots,
+} from '@/data/schema';
+import { seedStarterProgram } from '@/data/seed/starter-program';
+import { prepareDatabase } from '@/data/startup';
+import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import { waveReference } from '@/domain/routine-weights';
+
+const NOW = new Date('2026-12-01T12:00:00.000Z');
+const SQUAT = '4x6@75\n4x5@80\n5x3@87.5\n1xmáx@87.5 + 2x5@65';
+
+let testDb: TestDatabase;
+let programId: string;
+
+beforeEach(async () => {
+  testDb = await createTestDatabase({ migrate: false });
+  await prepareDatabase(testDb.db, () => applyMigrations(testDb.db));
+  let next = 0;
+  programId = seedStarterProgram(testDb.db, { now: NOW, newId: () => `id${next++}` }).programId;
+});
+
+afterEach(() => {
+  testDb.close();
+});
+
+/** An own exercise used by a new slot at the end of the last day, and another that nobody uses. */
+function addOwnExercises(): void {
+  const own = minimalBackup().exercises[0]!;
+  testDb.db
+    .insert(exercises)
+    .values([
+      own,
+      { ...own, id: 'own-unused', name: 'Sin usar' },
+      { ...own, id: 'own-archived', name: 'Archivado', archived: true },
+    ])
+    .run();
+  const lastDay = testDb.db
+    .select()
+    .from(days)
+    .all()
+    .find((d) => d.name === 'Torso B')!;
+  const slot = minimalBackup().slots[0]!;
+  testDb.db
+    .insert(slots)
+    .values([
+      { ...slot, uid: 'own-slot', dayId: lastDay.id, position: 7, exerciseId: 'own-press' },
+      { ...slot, uid: 'own-slot2', dayId: lastDay.id, position: 8, exerciseId: 'own-archived' },
+    ])
+    .run();
+}
+
+describe('listPrograms', () => {
+  it('lists the active program first, then by name and id', () => {
+    testDb.db
+      .insert(programs)
+      .values([
+        { id: 'b', name: 'B', active: false, createdAt: '2026-11-01T10:00:00.000-03:00' },
+        { id: 'a2', name: 'A', active: false, createdAt: '2026-11-01T10:00:00.000-03:00' },
+        { id: 'a1', name: 'A', active: false, createdAt: '2026-11-01T10:00:00.000-03:00' },
+      ])
+      .run();
+    expect(listPrograms(testDb.db)).toEqual([
+      { id: programId, name: 'Torso / Pierna — 4 días', active: true },
+      { id: 'a1', name: 'A', active: false },
+      { id: 'a2', name: 'A', active: false },
+      { id: 'b', name: 'B', active: false },
+    ]);
+  });
+});
+
+describe('exportRoutine with weights', () => {
+  it('writes the program, the block, the days in order and every slot', () => {
+    addOwnExercises();
+    const doc = exportRoutine(testDb.db, programId, { includeWeights: true });
+    expect(doc.format).toBe('gymtracker-routine');
+    expect(doc.version).toBe(1);
+    expect(doc.weights).toBe(true);
+    expect(doc.program).toEqual({ name: 'Torso / Pierna — 4 días' });
+    expect(doc.blocks).toEqual([
+      { name: 'Bloque 1', weeks: 4, deloadWeek: 3, rirByWeek: ['3', '2', '1–2', 'control'] },
+    ]);
+    expect(doc.days).toEqual([
+      { ref: 'd1', name: 'Pierna A', weekday: 1 },
+      { ref: 'd2', name: 'Torso A', weekday: 2 },
+      { ref: 'd3', name: 'Pierna B', weekday: 4 },
+      { ref: 'd4', name: 'Torso B', weekday: 5 },
+    ]);
+    expect(doc.slots).toHaveLength(30);
+    expect(doc.slots.filter((s) => s.day === 'd1')).toHaveLength(7);
+    expect(doc.slots[1]!.exerciseId).toBe('sq');
+    expect(doc.slots[1]!.weeks).toBe(SQUAT);
+    expect(doc.slots.at(-2)!.exerciseId).toBe('own-press');
+    expect(doc.slots.at(-1)!.exerciseId).toBe('own-archived');
+  });
+
+  it('writes only the own exercises that a slot uses, an archived one included', () => {
+    addOwnExercises();
+    const doc = exportRoutine(testDb.db, programId, { includeWeights: true });
+    expect(doc.customExercises.map((e) => e.id)).toEqual(['own-archived', 'own-press']);
+    expect(Object.keys(doc.customExercises[0]!).sort()).toEqual(
+      [
+        'id',
+        'name',
+        'primaryGroup',
+        'secondaryGroups',
+        'equipment',
+        'increment',
+        'unit',
+        'bodyweight',
+        'fromFloor',
+        'unilateral',
+        'techniqueNote',
+        'videoUrl',
+      ].sort(),
+    );
+  });
+
+  it('gives a text the parser accepts and is the same every time', () => {
+    addOwnExercises();
+    const first = serializeRoutine(exportRoutine(testDb.db, programId, { includeWeights: true }));
+    const second = serializeRoutine(exportRoutine(testDb.db, programId, { includeWeights: true }));
+    expect(second).toBe(first);
+    expect(parseRoutine(first).ok).toBe(true);
+  });
+
+  it('takes the block that started last, by instant and not by text', () => {
+    const base = testDb.db.select().from(blocks).where(eq(blocks.programId, programId)).get()!;
+    testDb.db
+      .insert(blocks)
+      .values([
+        // The first has the greater text but the earlier instant (01:00Z against 06:00Z).
+        { ...base, id: 'x', name: 'Texto', startAt: '2030-01-01T06:00:00.000+05:00' },
+        { ...base, id: 'y', name: 'Empate A', startAt: '2030-01-01T03:00:00.000-03:00' },
+        // Same instant as the one before: the greater id wins.
+        { ...base, id: 'z', name: 'Empate B', startAt: '2030-01-01T06:00:00.000+00:00' },
+      ])
+      .run();
+    const doc = exportRoutine(testDb.db, programId, { includeWeights: true });
+    expect(doc.blocks.map((b) => b.name)).toEqual(['Empate B']);
+  });
+
+  it('writes no block for a program without one', () => {
+    testDb.db.delete(blocks).run();
+    expect(exportRoutine(testDb.db, programId, { includeWeights: true }).blocks).toEqual([]);
+  });
+
+  it('throws for a program that does not exist', () => {
+    expect(() => exportRoutine(testDb.db, 'ghost', { includeWeights: true })).toThrow();
+  });
+});
+
+describe('exportRoutine without weights', () => {
+  it('has no kg and weeks relative to 100', () => {
+    addOwnExercises();
+    const doc = exportRoutine(testDb.db, programId, { includeWeights: false });
+    expect(doc.weights).toBe(false);
+    expect(doc.slots.every((s) => s.kg === null)).toBe(true);
+    expect(doc.slots[1]!.weeks).toBe('4x6@100\n4x5@106.67\n5x3@116.67\n1xmáx@116.67 + 2x5@86.67');
+    for (const slot of doc.slots) {
+      const reference = waveReference(slot.weeks);
+      expect(reference === null || reference === 100).toBe(true);
+    }
+    expect(parseRoutine(serializeRoutine(doc)).ok).toBe(true);
+  });
+
+  it('removes the kg of a range slot', () => {
+    testDb.db.update(slots).set({ kg: 62.5, mode: 'range' }).where(eq(slots.uid, 'id7')).run();
+    const slot = testDb.db.select().from(slots).where(eq(slots.uid, 'id7')).get();
+    expect(slot?.kg).toBe(62.5);
+    const doc = exportRoutine(testDb.db, programId, { includeWeights: false });
+    expect(doc.slots.some((s) => s.kg !== null)).toBe(false);
+  });
+});
+
+describe('what never leaves the phone', () => {
+  const FORBIDDEN_KEYS = [
+    'offsetKg',
+    'refOneRm',
+    'resetAt',
+    'createdAt',
+    'startAt',
+    'endAt',
+    'sessions',
+    'goals',
+    'adjustments',
+    'active',
+    'uid',
+    'programId',
+    'dayId',
+  ];
+
+  function plantSentinels(): void {
+    addOwnExercises();
+    testDb.db
+      .update(slots)
+      .set({
+        offsetKg: 7.77,
+        resetAt: '2026-11-20T10:00:00.000-03:00',
+        weeks: '4x6@93.75\n4x5@100',
+      })
+      .where(eq(slots.uid, 'id4'))
+      .run();
+    testDb.db
+      .update(blocks)
+      .set({ refOneRm: { sq: 123.45 } })
+      .run();
+    testDb.db
+      .update(programs)
+      .set({ createdAt: '2001-01-01T10:00:00.000-03:00' })
+      .where(eq(programs.id, programId))
+      .run();
+    const backup = minimalBackup();
+    testDb.db
+      .insert(sessions)
+      .values({ ...backup.sessions[0]!, programId, note: 'NOTA-SECRETA' })
+      .run();
+    testDb.db
+      .insert(adjustmentLogs)
+      .values({ ...backup.adjustments[0]!, slotUid: 'id7' })
+      .run();
+    testDb.db.update(goals).set({ kg: 321.5 }).run();
+  }
+
+  it.each([true, false])('keeps history and personal data out (weights: %s)', (includeWeights) => {
+    plantSentinels();
+    const text = serializeRoutine(exportRoutine(testDb.db, programId, { includeWeights }));
+    for (const sentinel of ['7.77', '123.45', 'NOTA-SECRETA', '2001-', '321.5']) {
+      expect(text).not.toContain(sentinel);
+    }
+    for (const key of FORBIDDEN_KEYS) expect(text).not.toContain(`"${key}"`);
+    expect(text).not.toContain(programId);
+  });
+
+  it('keeps the weight of the author out when weights are not included', () => {
+    plantSentinels();
+    const text = serializeRoutine(exportRoutine(testDb.db, programId, { includeWeights: false }));
+    expect(text).not.toContain('93.75');
+    const withWeights = serializeRoutine(
+      exportRoutine(testDb.db, programId, { includeWeights: true }),
+    );
+    expect(withWeights).toContain('93.75');
+  });
+});

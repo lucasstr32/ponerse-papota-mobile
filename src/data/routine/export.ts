@@ -1,0 +1,126 @@
+import { asc, desc, eq } from 'drizzle-orm';
+
+import type { AppDatabase } from '@/data/db';
+import { ROUTINE_FORMAT, ROUTINE_VERSION, type RoutineDocument } from '@/data/routine/format';
+import { blocks, days, exercises, programs, slots } from '@/data/schema';
+import { relativeWeeks } from '@/domain/routine-weights';
+
+export interface ProgramListItem {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+/** The programs to choose from: the active one first, then by name and id. */
+export function listPrograms<R>(db: AppDatabase<R>): ProgramListItem[] {
+  return db
+    .select({ id: programs.id, name: programs.name, active: programs.active })
+    .from(programs)
+    .orderBy(desc(programs.active), asc(programs.name), asc(programs.id))
+    .all();
+}
+
+/**
+ * The routine of a program as a document: its current block, days, slots and the own exercises
+ * the slots use. Every field is copied by name, so nothing else of a row can travel: no history,
+ * dates, ids of the plan, offsets, resets or reference maxes. Without `includeWeights` every kg
+ * is null and the weeks of a cycle are relative to its first weight. It throws if the program
+ * does not exist.
+ */
+export function exportRoutine<R>(
+  db: AppDatabase<R>,
+  programId: string,
+  { includeWeights }: { includeWeights: boolean },
+): RoutineDocument {
+  const program = db.select().from(programs).where(eq(programs.id, programId)).get();
+  if (program === undefined) throw new Error('The program does not exist');
+
+  // The block that started last, by instant; the id breaks a tie.
+  const current = db
+    .select()
+    .from(blocks)
+    .where(eq(blocks.programId, programId))
+    .all()
+    .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt) || (a.id < b.id ? 1 : -1))[0];
+
+  const dayRows = db
+    .select()
+    .from(days)
+    .where(eq(days.programId, programId))
+    .orderBy(asc(days.position), asc(days.id))
+    .all();
+
+  const slotRows = dayRows.flatMap((day) =>
+    db
+      .select()
+      .from(slots)
+      .where(eq(slots.dayId, day.id))
+      .orderBy(asc(slots.position), asc(slots.uid))
+      .all(),
+  );
+  const refOf = new Map(dayRows.map((day, index) => [day.id, `d${index + 1}`]));
+  const used = new Set(slotRows.map((slot) => slot.exerciseId));
+
+  const customExercises = db
+    .select()
+    .from(exercises)
+    .where(eq(exercises.isBase, false))
+    .orderBy(asc(exercises.id))
+    .all()
+    .filter((row) => used.has(row.id))
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      primaryGroup: row.primaryGroup,
+      secondaryGroups: row.secondaryGroups.map((g) => ({ group: g.group, weight: g.weight })),
+      equipment: row.equipment,
+      increment: row.increment,
+      unit: row.unit,
+      bodyweight: row.bodyweight,
+      fromFloor: row.fromFloor,
+      unilateral: row.unilateral,
+      techniqueNote: row.techniqueNote,
+      videoUrl: row.videoUrl,
+    }));
+
+  return {
+    format: ROUTINE_FORMAT,
+    version: ROUTINE_VERSION,
+    weights: includeWeights,
+    program: { name: program.name },
+    blocks:
+      current === undefined
+        ? []
+        : [
+            {
+              name: current.name,
+              weeks: current.weeks,
+              deloadWeek: current.deloadWeek,
+              rirByWeek: [...current.rirByWeek],
+            },
+          ],
+    days: dayRows.map((day, index) => ({
+      ref: `d${index + 1}`,
+      name: day.name,
+      weekday: day.weekday,
+    })),
+    slots: slotRows.map((slot) => ({
+      day: refOf.get(slot.dayId)!,
+      exerciseId: slot.exerciseId,
+      mode: slot.mode,
+      sets: slot.sets,
+      repMin: slot.repMin,
+      repMax: slot.repMax,
+      kg: includeWeights ? slot.kg : null,
+      increment: slot.increment,
+      warmup: slot.warmup,
+      restSeconds: slot.restSeconds,
+      supersetGroup: slot.supersetGroup,
+      rirTarget: slot.rirTarget,
+      note: slot.note,
+      weeks: includeWeights ? slot.weeks : relativeWeeks(slot.weeks),
+      autoDeload: slot.autoDeload,
+    })),
+    customExercises,
+  };
+}
