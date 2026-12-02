@@ -8,9 +8,10 @@ import {
   type RoutineDocument,
 } from '@/data/routine/format';
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
+import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
 import { relativeWeeks } from '@/domain/routine-weights';
 
-export type RoutineExportErrorCode = 'notFound' | 'noDays';
+export type RoutineExportErrorCode = 'notFound' | 'noDays' | 'weeksTooLong';
 
 export class RoutineExportError extends Error {
   constructor(readonly code: RoutineExportErrorCode) {
@@ -55,8 +56,11 @@ export function currentBlock<T extends { id: string; startAt: string }>(
  * the slots use. Every field is copied by name, so nothing else of a row can travel: no history,
  * dates, ids of the plan, offsets, resets or reference maxes. Without `includeWeights` every kg
  * is null and the weeks of a cycle are relative to its first weight. It throws a
- * `RoutineExportError`: `notFound` if the program does not exist and `noDays` if it has no days,
- * because a program without days cannot be shared.
+ * `RoutineExportError`:
+ * - `notFound` if the program does not exist;
+ * - `noDays` if it has no days, because a program without days cannot be shared;
+ * - `weeksTooLong` if the weeks of a slot, as written in the document, pass
+ *   `MAX_WAVE_WEEKS_CHARS`: the document would not parse.
  */
 export function exportRoutine<R>(
   db: AppDatabase<R>,
@@ -111,6 +115,27 @@ export function exportRoutine<R>(
       videoUrl: shareableVideoUrl(row.videoUrl),
     }));
 
+  const outSlots = slotRows.map((slot) => ({
+    day: refOf.get(slot.dayId)!,
+    exerciseId: slot.exerciseId,
+    mode: slot.mode,
+    sets: slot.sets,
+    repMin: slot.repMin,
+    repMax: slot.repMax,
+    kg: includeWeights ? slot.kg : null,
+    increment: slot.increment,
+    warmup: slot.warmup,
+    restSeconds: slot.restSeconds,
+    supersetGroup: slot.supersetGroup,
+    rirTarget: slot.rirTarget,
+    note: slot.note,
+    weeks: includeWeights ? slot.weeks : relativeWeeks(slot.weeks),
+    autoDeload: slot.autoDeload,
+  }));
+  if (outSlots.some((slot) => slot.weeks.length > MAX_WAVE_WEEKS_CHARS)) {
+    throw new RoutineExportError('weeksTooLong');
+  }
+
   return {
     format: ROUTINE_FORMAT,
     version: ROUTINE_VERSION,
@@ -132,23 +157,7 @@ export function exportRoutine<R>(
       name: day.name,
       weekday: day.weekday,
     })),
-    slots: slotRows.map((slot) => ({
-      day: refOf.get(slot.dayId)!,
-      exerciseId: slot.exerciseId,
-      mode: slot.mode,
-      sets: slot.sets,
-      repMin: slot.repMin,
-      repMax: slot.repMax,
-      kg: includeWeights ? slot.kg : null,
-      increment: slot.increment,
-      warmup: slot.warmup,
-      restSeconds: slot.restSeconds,
-      supersetGroup: slot.supersetGroup,
-      rirTarget: slot.rirTarget,
-      note: slot.note,
-      weeks: includeWeights ? slot.weeks : relativeWeeks(slot.weeks),
-      autoDeload: slot.autoDeload,
-    })),
+    slots: outSlots,
     customExercises,
   };
 }

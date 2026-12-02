@@ -23,6 +23,7 @@ import {
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
 import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
 import { waveReference } from '@/domain/routine-weights';
 
 const NOW = new Date('2026-12-01T12:00:00.000Z');
@@ -280,6 +281,50 @@ describe('exportRoutine without weights', () => {
     expect(slot?.kg).toBe(62.5);
     const doc = exportRoutine(testDb.db, programId, { includeWeights: false });
     expect(doc.slots.some((s) => s.kg !== null)).toBe(false);
+  });
+});
+
+describe('exportRoutine with weeks past the limit', () => {
+  /** The table has no limit on `weeks`: a copy or a rewrite can leave a longer text. */
+  function setWeeks(weeks: string): void {
+    testDb.db.update(slots).set({ weeks }).where(eq(slots.uid, 'id7')).run();
+  }
+
+  function refused(includeWeights: boolean): unknown {
+    try {
+      exportRoutine(testDb.db, programId, { includeWeights });
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  }
+
+  it.each([true, false])('refuses a text over the limit (weights: %s)', (includeWeights) => {
+    const text = `1x1@100${' + 1x1@5'.repeat(497)}${' + 1x1@10'.repeat(2)}`;
+    expect(text).toHaveLength(MAX_WAVE_WEEKS_CHARS + 1);
+    setWeeks(text);
+    const error = refused(includeWeights);
+    expect(error).toBeInstanceOf(RoutineExportError);
+    expect(error).toMatchObject({ code: 'weeksTooLong' });
+  });
+
+  it('exports a text of exactly the limit', () => {
+    const text = `1x1@100${' + 1x1@5'.repeat(498)}${' + 1x1@10'}`;
+    expect(text).toHaveLength(MAX_WAVE_WEEKS_CHARS);
+    setWeeks(text);
+    expect(refused(true)).toBeUndefined();
+    expect(refused(false)).toBeUndefined();
+  });
+
+  it('exports a short text with weights and refuses it without, when it grows', () => {
+    const text = `1x1@100${'+1x1@1'.repeat(665)}`;
+    expect(text).toHaveLength(3997);
+    setWeeks(text);
+    const doc = exportRoutine(testDb.db, programId, { includeWeights: true });
+    expect(parseRoutine(serializeRoutine(doc)).ok).toBe(true);
+    const error = refused(false);
+    expect(error).toBeInstanceOf(RoutineExportError);
+    expect(error).toMatchObject({ code: 'weeksTooLong' });
   });
 });
 
