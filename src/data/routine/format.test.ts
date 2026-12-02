@@ -67,7 +67,7 @@ describe('parseRoutine', () => {
   });
 
   it('ignores a byte order mark at the start', () => {
-    expect(parseRoutine(`﻿${serializeRoutine(minimalRoutine())}`).ok).toBe(true);
+    expect(parseRoutine(`\u{FEFF}${serializeRoutine(minimalRoutine())}`).ok).toBe(true);
   });
 
   it('rejects a text that is too long', () => {
