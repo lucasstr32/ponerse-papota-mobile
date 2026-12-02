@@ -83,13 +83,16 @@ export function ImportRoutineScreen({
   const readUri = useRef<string | null>(null);
   const title = useRef<ComponentRef<typeof Text>>(null);
 
+  const announced = useRef<Review | null>(null);
+
   const reviewing = phase === 'review';
-  const programName = review?.preview.programName ?? '';
   useEffect(() => {
-    if (!reviewing) return;
-    AccessibilityInfo.announceForAccessibility(fill(t.ready, { name: programName }));
+    // Once per file read: a new read makes a new `review` object.
+    if (!reviewing || !review || announced.current === review) return;
+    announced.current = review;
+    AccessibilityInfo.announceForAccessibility(fill(t.ready, { name: review.preview.programName }));
     if (title.current) AccessibilityInfo.sendAccessibilityEvent(title.current, 'focus');
-  }, [reviewing, programName]);
+  }, [reviewing, review]);
 
   function fail(code: RoutineErrorCode) {
     setError(routineErrorText(code));

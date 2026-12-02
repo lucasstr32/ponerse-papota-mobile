@@ -317,6 +317,9 @@ describe('importing', () => {
     await type(0, '1000');
     await press(t.importButton);
     expect(await screen.findAllByText(t.weeksTooLongField)).toBeTruthy();
+    const ready = fill(t.ready, { name: 'Programa' });
+    expect(announce.mock.calls.filter(([said]) => said === ready)).toHaveLength(1);
+    expect(focus).toHaveBeenCalledTimes(1);
     expect(state()).toEqual(before);
     expect(screen.queryByText(fill(t.doneActive, { name: 'Programa' }))).toBeNull();
   });
