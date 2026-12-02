@@ -1,0 +1,267 @@
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { Alert } from 'react-native';
+
+import { exportRoutine, RoutineExportError } from '@/data/routine/export';
+import { parseRoutine } from '@/data/routine/format';
+import { programs } from '@/data/schema';
+import { seedStarterProgram } from '@/data/seed/starter-program';
+import { prepareDatabase } from '@/data/startup';
+import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import type { ShareResult } from '@/features/routine/files';
+import { RoutinesScreen } from '@/features/routine/RoutinesScreen';
+import { strings } from '@/i18n';
+import { fill } from '@/i18n/target-message';
+
+jest.mock('@/data/db', () => ({ startDatabase: jest.fn() }));
+jest.mock('expo-file-system', () => ({ Directory: {}, File: {}, Paths: {} }));
+jest.mock('expo-sharing', () => ({ shareAsync: jest.fn() }));
+jest.mock('expo-router', () => {
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    router: { push: jest.fn(), replace: jest.fn() },
+    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+  };
+});
+jest.mock('@/data/routine/export', () => {
+  const actual =
+    jest.requireActual<typeof import('@/data/routine/export')>('@/data/routine/export');
+  return { ...actual, exportRoutine: jest.fn(actual.exportRoutine) };
+});
+
+const text = strings.routine;
+const NOW = new Date(2026, 11, 1, 9, 5);
+const actualExport =
+  jest.requireActual<typeof import('@/data/routine/export')>('@/data/routine/export').exportRoutine;
+const exportMock = exportRoutine as unknown as jest.Mock;
+
+let testDb: TestDatabase;
+let share: jest.Mock<Promise<ShareResult>, [string, string, string]>;
+let info: jest.SpyInstance;
+let counter: number;
+
+beforeEach(async () => {
+  counter = 0;
+  testDb = await createTestDatabase({ migrate: false });
+  await prepareDatabase(testDb.db, () => applyMigrations(testDb.db));
+  share = jest.fn();
+  share.mockImplementation((_text, name) => Promise.resolve({ status: 'shared', name }));
+  exportMock.mockReset();
+  exportMock.mockImplementation(actualExport);
+  jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  info = jest.spyOn(console, 'info').mockImplementation(() => undefined);
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  (router.push as jest.Mock).mockClear();
+});
+
+afterEach(() => {
+  expect(Alert.alert).not.toHaveBeenCalled();
+  testDb.close();
+  jest.restoreAllMocks();
+});
+
+async function renderScreen() {
+  await render(
+    <RoutinesScreen
+      database={() => Promise.resolve(testDb.db as never)}
+      files={{ shareRoutineText: share }}
+      now={() => NOW}
+      newId={() => `id${String(++counter).padStart(6, '0')}`}
+    />,
+  );
+}
+
+function seed() {
+  seedStarterProgram(testDb.db, { now: NOW, newId: () => `seed${++counter}` });
+}
+
+function button(name: string) {
+  return screen.getByRole('button', { name });
+}
+
+async function press(name: string) {
+  await fireEvent.press(button(name));
+}
+
+const NAME = 'Torso / Pierna — 4 días';
+
+describe('the list', () => {
+  it('says there are no routines', async () => {
+    await renderScreen();
+    expect(await screen.findByText(text.empty)).toBeTruthy();
+    expect(screen.getByRole('header', { name: text.title })).toBeTruthy();
+  });
+
+  it('lists a program and marks the active one', async () => {
+    seed();
+    await renderScreen();
+    expect(await screen.findByText(fill(text.active, { name: NAME }))).toBeTruthy();
+    expect(button(fill(text.share, { name: NAME }))).toBeEnabled();
+  });
+
+  it('shows the active program after loading the development sample', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await press(text.dev.loadSample);
+    expect(await screen.findByText(text.dev.loaded)).toBeTruthy();
+    expect(await screen.findByText(fill(text.active, { name: NAME }))).toBeTruthy();
+  });
+
+  it('opens the import screen', async () => {
+    await renderScreen();
+    await press(text.importFromFile);
+    expect(router.push).toHaveBeenCalledWith('/import');
+  });
+});
+
+describe('sharing', () => {
+  async function shareFirst() {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.share, { name: NAME }));
+    await screen.findByText(fill(text.shared, { name: 'torso-pierna-4-dias.gymroutine' }));
+  }
+
+  it('shares a file that parses, without weights, with the switch off', async () => {
+    await shareFirst();
+    expect(share).toHaveBeenCalledTimes(1);
+    const [content, name, title] = share.mock.calls[0]!;
+    expect(name).toBe('torso-pierna-4-dias.gymroutine');
+    expect(title).toBe(text.shareTitle);
+    const parsed = parseRoutine(content);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.routine.weights).toBe(false);
+    expect(parsed.routine.slots.every((slot) => slot.kg === null)).toBe(true);
+  });
+
+  it('shares with weights when the switch is on', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await fireEvent(screen.getByLabelText(text.includeWeights), 'valueChange', true);
+    await press(fill(text.share, { name: NAME }));
+    await screen.findByText(fill(text.shared, { name: 'torso-pierna-4-dias.gymroutine' }));
+    const parsed = parseRoutine(share.mock.calls[0]![0]);
+    expect(parsed.ok && parsed.routine.weights).toBe(true);
+  });
+
+  it('explains the switch', async () => {
+    await renderScreen();
+    expect(await screen.findByText(text.includeWeightsHint)).toBeTruthy();
+    expect(screen.getByLabelText(text.includeWeights)).toBeTruthy();
+  });
+
+  it('does not share what does not parse back', async () => {
+    seed();
+    exportMock.mockImplementation((...args: Parameters<typeof actualExport>) => {
+      const doc = actualExport(...args);
+      doc.slots[0] = { ...doc.slots[0]!, sets: 0 };
+      return doc;
+    });
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.share, { name: NAME }));
+    expect(await screen.findByText(text.shareFailed)).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('says so when the weeks are too long to share', async () => {
+    seed();
+    exportMock.mockImplementation(() => {
+      throw new RoutineExportError('weeksTooLong');
+    });
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.share, { name: NAME }));
+    expect(await screen.findByText(text.weeksTooLongShare)).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('reports an unexpected export error as a failure', async () => {
+    seed();
+    exportMock.mockImplementation(() => {
+      throw new RoutineExportError('notFound');
+    });
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.share, { name: NAME }));
+    expect(await screen.findByText(text.shareFailed)).toBeTruthy();
+  });
+
+  it('reports a failure when the share sheet cannot be prepared', async () => {
+    seed();
+    share.mockResolvedValue({ status: 'failed' });
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.share, { name: NAME }));
+    expect(await screen.findByText(text.shareFailed)).toBeTruthy();
+  });
+
+  it('disables the button of a program without days, says why and does not export', async () => {
+    testDb.db
+      .insert(programs)
+      .values({
+        id: 'empty',
+        name: 'Vacía',
+        active: false,
+        createdAt: '2026-12-01T09:00:00.000-03:00',
+      })
+      .run();
+    await renderScreen();
+    await screen.findByText('Vacía');
+    expect(button(fill(text.share, { name: 'Vacía' }))).toBeDisabled();
+    expect(screen.getByText(text.noDays)).toBeTruthy();
+    await press(fill(text.share, { name: 'Vacía' }));
+    expect(exportMock).not.toHaveBeenCalled();
+  });
+
+  it('shares once when the button is pressed twice', async () => {
+    seed();
+    let finish: (result: ShareResult) => void = () => undefined;
+    share.mockReturnValue(new Promise<ShareResult>((resolve) => (finish = resolve)));
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    const target = button(fill(text.share, { name: NAME }));
+    await fireEvent.press(target);
+    await fireEvent.press(target);
+    await act(async () => {
+      finish({ status: 'shared', name: 'x.gymroutine' });
+    });
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('development tools and logs', () => {
+  it('logs what was shared', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.share, { name: NAME }));
+    await screen.findByText(fill(text.shared, { name: 'torso-pierna-4-dias.gymroutine' }));
+    expect(info).toHaveBeenCalledWith(
+      '[routine]',
+      expect.objectContaining({ action: 'share', weights: false, days: 4 }),
+    );
+  });
+
+  it('shows no tools and logs nothing outside development', async () => {
+    const flags = globalThis as unknown as { __DEV__: boolean };
+    const previous = flags.__DEV__;
+    flags.__DEV__ = false;
+    try {
+      seed();
+      await renderScreen();
+      await screen.findByText(fill(text.active, { name: NAME }));
+      expect(screen.queryByText(text.dev.title)).toBeNull();
+      expect(screen.queryByRole('button', { name: text.dev.loadSample })).toBeNull();
+      await press(fill(text.share, { name: NAME }));
+      await screen.findByText(fill(text.shared, { name: 'torso-pierna-4-dias.gymroutine' }));
+    } finally {
+      flags.__DEV__ = previous;
+    }
+    expect(info).not.toHaveBeenCalled();
+  });
+});
