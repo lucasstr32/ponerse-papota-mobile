@@ -1,5 +1,11 @@
 import type { ExpoConfig } from 'expo/config';
-import { AndroidConfig, withAndroidManifest, type ConfigPlugin } from 'expo/config-plugins';
+import {
+  AndroidConfig,
+  XML,
+  withAndroidManifest,
+  withDangerousMod,
+  type ConfigPlugin,
+} from 'expo/config-plugins';
 
 type Variant = 'development' | 'preview' | 'production';
 
@@ -34,12 +40,54 @@ export function addConfigChanges(current: string | undefined): string {
   return values.join('|');
 }
 
-const withAndroidHardening: ConfigPlugin = (expoConfig) =>
-  withAndroidManifest(expoConfig, (modConfig) => {
-    const activity = AndroidConfig.Manifest.getMainActivityOrThrow(modConfig.modResults);
+const EXCLUDED_DOMAINS = [
+  'root',
+  'file',
+  'database',
+  'sharedpref',
+  'external',
+  'device_root',
+  'device_file',
+  'device_database',
+  'device_sharedpref',
+] as const;
+
+function excludeAll(section: string): string {
+  const rules = EXCLUDED_DOMAINS.map((domain) => `    <exclude domain="${domain}" path="." />`);
+  return [`  <${section}>`, ...rules, `  </${section}>`].join('\n');
+}
+
+// Nothing leaves the device through Auto Backup or a device-to-device transfer.
+export const DATA_EXTRACTION_RULES_XML = [
+  '<?xml version="1.0" encoding="utf-8"?>',
+  '<data-extraction-rules>',
+  excludeAll('cloud-backup'),
+  excludeAll('device-transfer'),
+  '</data-extraction-rules>',
+  '',
+].join('\n');
+
+const withAndroidHardening: ConfigPlugin = (expoConfig) => {
+  const withManifest = withAndroidManifest(expoConfig, (modConfig) => {
+    const manifest = modConfig.modResults;
+    const activity = AndroidConfig.Manifest.getMainActivityOrThrow(manifest);
     activity.$['android:configChanges'] = addConfigChanges(activity.$['android:configChanges']);
+    const application = AndroidConfig.Manifest.getMainApplicationOrThrow(manifest);
+    application.$['android:dataExtractionRules'] = '@xml/data_extraction_rules';
     return modConfig;
   });
+  return withDangerousMod(withManifest, [
+    'android',
+    async (modConfig) => {
+      const root = modConfig.modRequest.platformProjectRoot;
+      await XML.writeXMLAsync({
+        path: `${root}/app/src/main/res/xml/data_extraction_rules.xml`,
+        xml: await XML.parseXMLAsync(DATA_EXTRACTION_RULES_XML),
+      });
+      return modConfig;
+    },
+  ]);
+};
 
 const config: ExpoConfig = {
   name,

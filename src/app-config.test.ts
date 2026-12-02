@@ -6,6 +6,7 @@ const originalVariant = process.env.APP_VARIANT;
 type ConfigModule = {
   default: ExpoConfig;
   addConfigChanges: (current: string | undefined) => string;
+  DATA_EXTRACTION_RULES_XML: string;
 };
 
 function loadModule(variant?: string): ConfigModule {
@@ -114,6 +115,44 @@ describe('app config', () => {
       expect(blocked.includes(INTERNET)).toBe(variant !== 'development');
     },
   );
+
+  describe('data extraction rules', () => {
+    const DOMAINS = [
+      'root',
+      'file',
+      'database',
+      'sharedpref',
+      'external',
+      'device_root',
+      'device_file',
+      'device_database',
+      'device_sharedpref',
+    ];
+    const { DATA_EXTRACTION_RULES_XML: xml } = loadModule();
+
+    it.each(['cloud-backup', 'device-transfer'])('excludes every domain in %s', (section) => {
+      const match = new RegExp(`<${section}>([\\s\\S]*?)</${section}>`).exec(xml);
+      expect(match).not.toBeNull();
+      const body = match?.[1] ?? '';
+      for (const domain of DOMAINS) {
+        expect(body).toContain(`<exclude domain="${domain}" path="." />`);
+      }
+      expect(body).not.toContain('<include');
+    });
+
+    it('keeps every rule after the round trip used to write the file', async () => {
+      const { XML } =
+        jest.requireActual<typeof import('expo/config-plugins')>('expo/config-plugins');
+      const written = XML.format(await XML.parseXMLAsync(xml));
+      expect(written.match(/<exclude /g)).toHaveLength(DOMAINS.length * 2);
+      expect(written).toContain('<device-transfer>');
+    });
+
+    it('has no other sections', () => {
+      expect(xml).toContain('<data-extraction-rules>');
+      expect(xml).not.toContain('cross-platform-transfer');
+    });
+  });
 
   it('rejects an unknown variant', () => {
     expect(() => loadConfig('staging')).toThrow('Unknown APP_VARIANT');
