@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import { minimalBackup } from '@/data/backup/backup.fixtures';
-import { exportRoutine, listPrograms } from '@/data/routine/export';
+import { currentBlock, exportRoutine, listPrograms } from '@/data/routine/export';
 import { parseRoutine, serializeRoutine } from '@/data/routine/format';
 import {
   adjustmentLogs,
@@ -60,6 +60,36 @@ function addOwnExercises(): void {
     ])
     .run();
 }
+
+describe('currentBlock', () => {
+  it('gives nothing for no blocks', () => {
+    expect(currentBlock([])).toBeUndefined();
+  });
+
+  it('takes the latest instant even when its text is smaller', () => {
+    const early = { id: 'a', startAt: '2030-01-01T06:00:00.000+05:00' }; // 01:00Z
+    const late = { id: 'b', startAt: '2030-01-01T03:00:00.000-03:00' }; // 06:00Z
+    expect(currentBlock([early, late])).toBe(late);
+    expect(currentBlock([late, early])).toBe(late);
+  });
+
+  it('breaks a tie of instants with the greater id', () => {
+    const a = { id: 'a', startAt: '2030-01-01T06:00:00.000+00:00' };
+    const b = { id: 'b', startAt: '2030-01-01T03:00:00.000-03:00' };
+    expect(currentBlock([a, b])).toBe(b);
+    expect(currentBlock([b, a])).toBe(b);
+  });
+
+  it('does not change the array it is given', () => {
+    const rows = [
+      { id: 'a', startAt: '2030-01-01T00:00:00.000Z' },
+      { id: 'b', startAt: '2031-01-01T00:00:00.000Z' },
+    ];
+    const copy = [...rows];
+    currentBlock(rows);
+    expect(rows).toEqual(copy);
+  });
+});
 
 describe('listPrograms', () => {
   it('lists the active program first, then by name and id', () => {

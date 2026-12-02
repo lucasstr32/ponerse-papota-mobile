@@ -20,6 +20,15 @@ export function listPrograms<R>(db: AppDatabase<R>): ProgramListItem[] {
     .all();
 }
 
+/** The block that started last, by instant; the id breaks a tie. It does not change `rows`. */
+export function currentBlock<T extends { id: string; startAt: string }>(
+  rows: readonly T[],
+): T | undefined {
+  return [...rows].sort(
+    (a, b) => Date.parse(b.startAt) - Date.parse(a.startAt) || (a.id < b.id ? 1 : -1),
+  )[0];
+}
+
 /**
  * The routine of a program as a document: its current block, days, slots and the own exercises
  * the slots use. Every field is copied by name, so nothing else of a row can travel: no history,
@@ -35,13 +44,9 @@ export function exportRoutine<R>(
   const program = db.select().from(programs).where(eq(programs.id, programId)).get();
   if (program === undefined) throw new Error('The program does not exist');
 
-  // The block that started last, by instant; the id breaks a tie.
-  const current = db
-    .select()
-    .from(blocks)
-    .where(eq(blocks.programId, programId))
-    .all()
-    .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt) || (a.id < b.id ? 1 : -1))[0];
+  const current = currentBlock(
+    db.select().from(blocks).where(eq(blocks.programId, programId)).all(),
+  );
 
   const dayRows = db
     .select()

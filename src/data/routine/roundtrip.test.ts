@@ -4,7 +4,7 @@ import { asc, eq } from 'drizzle-orm';
 import { backupArb, minimalBackup, validated } from '@/data/backup/backup.fixtures';
 import type { BackupDocument } from '@/data/backup/format';
 import { replaceAll } from '@/data/backup/import';
-import { exportRoutine } from '@/data/routine/export';
+import { currentBlock, exportRoutine } from '@/data/routine/export';
 import { parseRoutine, serializeRoutine } from '@/data/routine/format';
 import { importRoutine, previewRoutineImport } from '@/data/routine/import';
 import { validatedRoutine } from '@/data/routine/routine.fixtures';
@@ -41,12 +41,9 @@ afterEach(() => {
  */
 function normalized(db: TestDatabase, programId: string) {
   const program = db.db.select().from(programs).where(eq(programs.id, programId)).get()!;
-  const block = db.db
-    .select()
-    .from(blocks)
-    .where(eq(blocks.programId, programId))
-    .all()
-    .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt) || (a.id < b.id ? 1 : -1))[0];
+  const block = currentBlock(
+    db.db.select().from(blocks).where(eq(blocks.programId, programId)).all(),
+  );
   const dayRows = db.db
     .select()
     .from(days)
