@@ -1,0 +1,225 @@
+import { z } from 'zod';
+
+import { BACKUP_FORMAT } from '@/data/backup/format';
+import {
+  EQUIPMENT,
+  MEASURE_UNITS,
+  MUSCLE_GROUPS,
+  PROGRESSION_MODES,
+  WARMUP_LEVELS,
+} from '@/data/enums';
+import {
+  boundedInt,
+  exerciseId,
+  increment,
+  kg,
+  restSeconds,
+  reps,
+  rirLabel,
+  sets,
+  weeks,
+} from '@/data/validation';
+import { waveReference } from '@/domain/routine-weights';
+
+export const ROUTINE_FORMAT = 'gymtracker-routine';
+export const ROUTINE_VERSION = 1;
+/** The longest routine text parseRoutine looks at, in UTF-16 characters of the string. */
+export const MAX_ROUTINE_CHARS = 1024 * 1024;
+
+/** The most issues `parseRoutine` reports, so a very broken file does not flood the caller. */
+const MAX_ISSUES = 20;
+
+const text = z.string().min(1);
+
+const routineShape = z.strictObject({
+  format: z.literal(ROUTINE_FORMAT),
+  version: z.literal(ROUTINE_VERSION),
+  /** Whether the weights of the author travel. Without them every kg is null or relative. */
+  weights: z.boolean(),
+  program: z.strictObject({ name: text }),
+  blocks: z
+    .array(
+      z.strictObject({
+        name: text,
+        weeks,
+        deloadWeek: boundedInt(0, 11).nullable(),
+        rirByWeek: z.array(rirLabel),
+      }),
+    )
+    .max(1),
+  days: z
+    .array(
+      z.strictObject({
+        ref: text,
+        name: text,
+        weekday: boundedInt(1, 7).nullable(),
+      }),
+    )
+    .min(1),
+  slots: z.array(
+    z.strictObject({
+      day: text,
+      exerciseId,
+      mode: z.enum(PROGRESSION_MODES),
+      sets,
+      repMin: reps,
+      repMax: reps,
+      kg: kg.nullable(),
+      increment: increment.nullable(),
+      warmup: z.enum(WARMUP_LEVELS),
+      restSeconds,
+      supersetGroup: z.string().nullable(),
+      rirTarget: rirLabel.nullable(),
+      note: z.string(),
+      weeks: z.string(),
+      autoDeload: z.boolean(),
+    }),
+  ),
+  customExercises: z.array(
+    z.strictObject({
+      id: exerciseId,
+      name: text,
+      primaryGroup: z.enum(MUSCLE_GROUPS),
+      secondaryGroups: z.array(
+        z.strictObject({ group: z.enum(MUSCLE_GROUPS), weight: z.number().gt(0).max(1) }),
+      ),
+      equipment: z.enum(EQUIPMENT),
+      increment,
+      unit: z.enum(MEASURE_UNITS),
+      bodyweight: z.boolean(),
+      fromFloor: z.boolean(),
+      unilateral: z.boolean(),
+      techniqueNote: z.string(),
+      videoUrl: z.string().nullable(),
+    }),
+  ),
+});
+
+/** A routine as written, validated or not. */
+export type RoutineDocument = z.infer<typeof routineShape>;
+
+type Path = (string | number)[];
+type Report = (message: string, path: Path) => void;
+
+function checkIntegrity(doc: RoutineDocument, report: Report): void {
+  // T1: day references are unique.
+  const refs = new Set<string>();
+  doc.days.forEach((day, index) => {
+    if (refs.has(day.ref)) report('Duplicated day reference', ['days', index, 'ref']);
+    refs.add(day.ref);
+  });
+
+  // T2: every slot points at a day of the file.
+  doc.slots.forEach((slot, index) => {
+    if (!refs.has(slot.day))
+      report('Points to a day that is not in the file', ['slots', index, 'day']);
+  });
+
+  // T3: own exercise ids are unique.
+  const ids = new Set<string>();
+  doc.customExercises.forEach((row, index) => {
+    if (ids.has(row.id)) report('Duplicated exercise id', ['customExercises', index, 'id']);
+    ids.add(row.id);
+  });
+
+  // T4: the range of reps is not upside down.
+  doc.slots.forEach((slot, index) => {
+    if (slot.repMax < slot.repMin)
+      report('repMax cannot be below repMin', ['slots', index, 'repMax']);
+  });
+
+  // T5: one RIR label per week, and the deload week is inside the block.
+  doc.blocks.forEach((block, index) => {
+    if (block.rirByWeek.length !== block.weeks) {
+      report('rirByWeek needs one entry per week', ['blocks', index, 'rirByWeek']);
+    }
+    if (block.deloadWeek !== null && block.deloadWeek >= block.weeks) {
+      report('deloadWeek must be inside the block', ['blocks', index, 'deloadWeek']);
+    }
+  });
+
+  // T6: without weights no kg of the author travels.
+  if (!doc.weights) {
+    doc.slots.forEach((slot, index) => {
+      if (slot.kg !== null) report('A routine without weights has no kg', ['slots', index, 'kg']);
+      const reference = waveReference(slot.weeks);
+      if (reference !== null && reference !== 100) {
+        report('The weeks of a routine without weights are relative to 100', [
+          'slots',
+          index,
+          'weeks',
+        ]);
+      }
+    });
+  }
+}
+
+/** A routine that passed the schema and the integrity rules: the only kind that can be imported. */
+export const routineDocument = routineShape
+  .superRefine((doc, ctx) => {
+    checkIntegrity(doc, (message, path) => ctx.addIssue({ code: 'custom', message, path }));
+  })
+  .brand<'ValidRoutine'>();
+
+export type ValidRoutine = z.infer<typeof routineDocument>;
+
+export type RoutineError =
+  'tooLarge' | 'notJson' | 'notARoutine' | 'isBackup' | 'newerVersion' | 'invalid';
+
+export type RoutineParseResult =
+  { ok: true; routine: ValidRoutine } | { ok: false; error: RoutineError; issues: string[] };
+
+function fail(error: RoutineError, issues: string[] = []): RoutineParseResult {
+  return { ok: false, error, issues };
+}
+
+/**
+ * Reads the text of a routine file. It checks, in this order, the size, the JSON, the header
+ * (a backup is `isBackup`, any other `format` is `notARoutine`, a newer `version` is
+ * `newerVersion`), and the whole schema and integrity. A UTF-8 byte order mark at the very start
+ * is ignored. It never throws and never touches the database.
+ */
+export function parseRoutine(input: string): RoutineParseResult {
+  let source = input;
+  if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
+  if (source.length > MAX_ROUTINE_CHARS) return fail('tooLarge');
+
+  let value: unknown;
+  try {
+    value = JSON.parse(source);
+  } catch {
+    return fail('notJson');
+  }
+
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return fail('notARoutine');
+  }
+  const header = value as { format?: unknown; version?: unknown };
+  if (header.format === BACKUP_FORMAT) return fail('isBackup');
+  if (header.format !== ROUTINE_FORMAT) return fail('notARoutine');
+  if (
+    typeof header.version === 'number' &&
+    Number.isInteger(header.version) &&
+    header.version > ROUTINE_VERSION
+  ) {
+    return fail('newerVersion');
+  }
+
+  let result: ReturnType<typeof routineDocument.safeParse>;
+  try {
+    result = routineDocument.safeParse(value);
+  } catch {
+    return fail('invalid');
+  }
+  if (result.success) return { ok: true, routine: result.data };
+  return fail(
+    'invalid',
+    result.error.issues
+      .slice(0, MAX_ISSUES)
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+  );
+}
+
+export function serializeRoutine(doc: RoutineDocument): string {
+  return JSON.stringify(doc);
+}

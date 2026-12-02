@@ -1,0 +1,192 @@
+import { assert, jsonValue, property, string } from 'fast-check';
+
+import { minimalBackup } from '@/data/backup/backup.fixtures';
+import { serializeBackup } from '@/data/backup/format';
+import {
+  MAX_ROUTINE_CHARS,
+  parseRoutine,
+  ROUTINE_VERSION,
+  serializeRoutine,
+  type RoutineDocument,
+} from '@/data/routine/format';
+import { minimalRoutine, routineArb } from '@/data/routine/routine.fixtures';
+
+function parse(doc: unknown) {
+  return parseRoutine(JSON.stringify(doc));
+}
+
+/** The issues of a document that must be invalid. */
+function issuesOf(doc: unknown): string[] {
+  const result = parse(doc);
+  if (result.ok) throw new Error('Expected an invalid routine');
+  expect(result.error).toBe('invalid');
+  return result.issues;
+}
+
+function change(edit: (doc: RoutineDocument) => void): RoutineDocument {
+  const doc = minimalRoutine();
+  edit(doc);
+  return doc;
+}
+
+describe('parseRoutine', () => {
+  it('accepts the minimal routine and gives back the same data', () => {
+    const result = parse(minimalRoutine());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.routine).toEqual(minimalRoutine());
+  });
+
+  it('accepts any generated routine', () => {
+    assert(
+      property(routineArb, (doc) => {
+        const result = parseRoutine(serializeRoutine(doc));
+        if (!result.ok) throw new Error(result.issues.join('\n'));
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it('ignores a byte order mark at the start', () => {
+    expect(parseRoutine(`﻿${serializeRoutine(minimalRoutine())}`).ok).toBe(true);
+  });
+
+  it('rejects a text that is too long', () => {
+    const result = parseRoutine(' '.repeat(MAX_ROUTINE_CHARS + 1));
+    expect(result).toEqual({ ok: false, error: 'tooLarge', issues: [] });
+  });
+
+  it('rejects text that is not JSON', () => {
+    expect(parseRoutine('{"format"')).toMatchObject({ ok: false, error: 'notJson' });
+    expect(parseRoutine('')).toMatchObject({ ok: false, error: 'notJson' });
+  });
+
+  it('rejects JSON that is not a routine', () => {
+    for (const text of ['[]', '3', 'null', '{}', '{"format":"other"}']) {
+      expect(parseRoutine(text)).toMatchObject({ ok: false, error: 'notARoutine' });
+    }
+  });
+
+  it('recognizes a backup', () => {
+    expect(parseRoutine(serializeBackup(minimalBackup()))).toMatchObject({
+      ok: false,
+      error: 'isBackup',
+    });
+  });
+
+  it('recognizes a newer version', () => {
+    const doc = { ...minimalRoutine(), version: ROUTINE_VERSION + 1 };
+    expect(parse(doc)).toMatchObject({ ok: false, error: 'newerVersion' });
+  });
+
+  it('rejects an older or odd version as invalid', () => {
+    expect(parse({ ...minimalRoutine(), version: 0 })).toMatchObject({ error: 'invalid' });
+    expect(parse({ ...minimalRoutine(), version: '1' })).toMatchObject({ error: 'invalid' });
+  });
+
+  it('rejects an extra key at any level', () => {
+    const slot = change((doc) => {
+      (doc.slots[0] as Record<string, unknown>)['offsetKg'] = 0;
+    });
+    expect(issuesOf(slot).join('\n')).toContain('slots.0');
+    expect(issuesOf({ ...minimalRoutine(), sessions: [] }).join('\n')).toContain('sessions');
+    const day = change((doc) => {
+      (doc.days[0] as Record<string, unknown>)['id'] = 'x';
+    });
+    expect(issuesOf(day)).not.toEqual([]);
+    const own = change((doc) => {
+      (doc.customExercises[0] as Record<string, unknown>)['isBase'] = false;
+    });
+    expect(issuesOf(own)).not.toEqual([]);
+  });
+
+  it('rejects more than one block and a file without days', () => {
+    const two = change((doc) => doc.blocks.push(doc.blocks[0]!));
+    expect(issuesOf(two)).not.toEqual([]);
+    expect(issuesOf(change((doc) => (doc.days = [])))).not.toEqual([]);
+  });
+
+  it('rejects out of range values', () => {
+    expect(issuesOf(change((doc) => (doc.slots[0]!.sets = 0)))).not.toEqual([]);
+    expect(issuesOf(change((doc) => (doc.slots[1]!.kg = 1.234)))).not.toEqual([]);
+    expect(issuesOf(change((doc) => (doc.customExercises[0]!.id = 'Bad Id')))).not.toEqual([]);
+  });
+
+  describe('integrity', () => {
+    it('T1: a day reference is not repeated', () => {
+      const issues = issuesOf(change((doc) => (doc.days[1]!.ref = 'd1')));
+      expect(issues).toContain('days.1.ref: Duplicated day reference');
+    });
+
+    it('T2: a slot points at a day of the file', () => {
+      const issues = issuesOf(change((doc) => (doc.slots[0]!.day = 'ghost')));
+      expect(issues).toContain('slots.0.day: Points to a day that is not in the file');
+    });
+
+    it('T3: an own exercise id is not repeated', () => {
+      const issues = issuesOf(change((doc) => doc.customExercises.push(doc.customExercises[0]!)));
+      expect(issues).toContain('customExercises.1.id: Duplicated exercise id');
+    });
+
+    it('T4: repMax is not below repMin', () => {
+      const issues = issuesOf(change((doc) => (doc.slots[1]!.repMax = 2)));
+      expect(issues).toContain('slots.1.repMax: repMax cannot be below repMin');
+    });
+
+    it('T5: one RIR label per week and a deload week inside the block', () => {
+      const labels = issuesOf(change((doc) => doc.blocks[0]!.rirByWeek.pop()));
+      expect(labels).toContain('blocks.0.rirByWeek: rirByWeek needs one entry per week');
+      const deload = issuesOf(change((doc) => (doc.blocks[0]!.deloadWeek = 4)));
+      expect(deload).toContain('blocks.0.deloadWeek: deloadWeek must be inside the block');
+    });
+
+    it('T6: without weights there is no kg and the weeks are relative', () => {
+      const relative = (doc: RoutineDocument) => {
+        doc.weights = false;
+        doc.slots[0]!.weeks = '4x6@100\n4x5@106.67';
+        for (const slot of doc.slots) slot.kg = null;
+      };
+      expect(parse(change(relative)).ok).toBe(true);
+
+      const withKg = issuesOf(
+        change((doc) => {
+          relative(doc);
+          doc.slots[1]!.kg = 60;
+        }),
+      );
+      expect(withKg).toContain('slots.1.kg: A routine without weights has no kg');
+
+      const absolute = issuesOf(
+        change((doc) => {
+          relative(doc);
+          doc.slots[0]!.weeks = '4x6@75\n4x5@80';
+        }),
+      );
+      expect(absolute).toContain(
+        'slots.0.weeks: The weeks of a routine without weights are relative to 100',
+      );
+    });
+  });
+
+  it('reports at most 20 issues', () => {
+    const doc = change((doc) => {
+      doc.slots = Array.from({ length: 30 }, () => ({ ...doc.slots[0]!, day: 'ghost' }));
+    });
+    expect(issuesOf(doc)).toHaveLength(20);
+  });
+
+  it('never throws, whatever the text', () => {
+    assert(property(string(), (text) => void parseRoutine(text)));
+    assert(property(jsonValue(), (value) => void parseRoutine(JSON.stringify(value))));
+  });
+
+  it('never throws on a routine with one field damaged', () => {
+    assert(
+      property(routineArb, jsonValue(), (doc, junk) => {
+        for (const key of Object.keys(doc)) {
+          void parse({ ...doc, [key]: junk });
+        }
+      }),
+      { numRuns: 50 },
+    );
+  });
+});
