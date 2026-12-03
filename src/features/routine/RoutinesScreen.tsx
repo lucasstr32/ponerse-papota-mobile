@@ -135,7 +135,7 @@ export function RoutinesScreen({
         setItems(listPrograms(db));
         show(text.dev.loaded);
       } catch (error) {
-        console.warn('[routine]', error);
+        if (__DEV__) console.warn('[routine]', error);
         show(text.dev.failed, true);
       }
     });
