@@ -34,6 +34,36 @@ describe('parseWeeks', () => {
     ]);
   });
 
+  it('reads a long run of digits in linear time', () => {
+    const text = '9'.repeat(50_000) + ' 3x5@60';
+    const now = typeof performance === 'undefined' ? Date.now : () => performance.now();
+    const times: number[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      const start = now();
+      expect(parseWeeks(text)).toEqual([[{ sets: 3, reps: '5', kg: 60, pct: false }]]);
+      times.push(now() - start);
+    }
+    expect(Math.min(...times)).toBeLessThan(200);
+  });
+
+  it('reads a segment right after a letter', () => {
+    expect(parseWeeks('a3x5@60')).toEqual([[{ sets: 3, reps: '5', kg: 60, pct: false }]]);
+  });
+
+  it('reads a segment right after a percentage or a plus', () => {
+    const two = [
+      { sets: 4, reps: '6', kg: 75, pct: true },
+      { sets: 3, reps: '5', kg: 60, pct: false },
+    ];
+    expect(parseWeeks('4x6@75%3x5@60')).toEqual([two]);
+    expect(parseWeeks('4x6@75+3x5@60')).toEqual([
+      [
+        { sets: 4, reps: '6', kg: 75, pct: false },
+        { sets: 3, reps: '5', kg: 60, pct: false },
+      ],
+    ]);
+  });
+
   it('handles Windows line endings', () => {
     expect(parseWeeks('4x6@75\r\n4x5@80\r\n')).toHaveLength(2);
   });

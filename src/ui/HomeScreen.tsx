@@ -14,6 +14,9 @@ export function HomeScreen() {
         {strings.home.title}
       </Text>
       <Text style={{ color: colors.text }}>{strings.home.empty}</Text>
+      <Link href="/routines" asChild>
+        <Button variant="plain" label={strings.home.routinesLink} />
+      </Link>
       <Link href="/backup" asChild>
         <Button variant="plain" label={strings.home.backupLink} />
       </Link>

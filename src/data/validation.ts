@@ -12,11 +12,27 @@ function maxTwoDecimals(value: number): boolean {
   return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
 }
 
+/** The most characters of a name (program, block, day or exercise), for the editor and the files that bring plans in. */
+export const MAX_NAME_CHARS = 100;
+/** The most characters of a short label (day reference, superset group, RIR), same use. */
+export const MAX_LABEL_CHARS = 40;
+/** The most characters of a note, same use. */
+export const MAX_NOTE_CHARS = 2000;
+/** The most characters of a video link, same use. */
+export const MAX_URL_CHARS = 2000;
+/** The most days of a routine, same use. */
+export const MAX_ROUTINE_DAYS = 30;
+/** The most slots, and the most own exercises, of a routine, same use. */
+export const MAX_ROUTINE_SLOTS = 300;
+
+/** The most kg a weight can hold. */
+export const MAX_KG = 1000;
+
 /** kg of weight; negative means assistance. At most 2 decimals. */
 export const kg = z
   .number()
   .min(-200)
-  .max(1000)
+  .max(MAX_KG)
   .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
 
 /** Plate or step increment in kg. At most 2 decimals. */
@@ -33,6 +49,14 @@ export function boundedInt(min: number, max: number) {
 export const sets = boundedInt(1, 20);
 export const reps = boundedInt(1, 999);
 export const weeks = boundedInt(1, 12);
+
+/**
+ * The longest weekly wave text of a slot, in characters. A block has at most 12 weeks (`weeks`);
+ * 12 lines of about 75 characters take about 900. The rest is room for the `+` and decimals that
+ * rewriting adds; import and export check the rewritten text against this limit.
+ */
+export const MAX_WAVE_WEEKS_CHARS = 4000;
+export const waveWeeksText = z.string().max(MAX_WAVE_WEEKS_CHARS);
 export const restSeconds = boundedInt(0, 900);
 
 /** Reps actually logged; 0 counts as logged. */
