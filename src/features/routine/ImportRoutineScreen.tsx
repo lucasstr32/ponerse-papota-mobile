@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -163,6 +163,12 @@ export function ImportRoutineScreen({
     return 'review';
   }
 
+  /** Reads a file that came by intent, with the helpers of the latest render. */
+  const readArrived = useEffectEvent((target: string) => {
+    void run(() => open(() => files.readRoutineFile(target)));
+  });
+
+  // Once per file: the same key is not read again, also when the effects run twice.
   useEffect(() => {
     // A file that arrives during an action waits: the end of the action changes `phase` and this
     // runs again.
@@ -171,10 +177,8 @@ export function ImportRoutineScreen({
     setReview(null);
     setFieldErrors({});
     setError(null);
-    void run(() => open(() => files.readRoutineFile(uri)));
-    // Reads once per file; the helpers do not change what it reads.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, phase]);
+    readArrived(uri);
+  }, [uri, key, phase]);
 
   function describe(item: StartWeight) {
     return { exercise: item.exercise, day: item.day };
