@@ -103,6 +103,22 @@ describe('the list', () => {
     expect(screen.queryByText(text.shareFailed)).toBeNull();
   });
 
+  it('reads the list once when the screen renders again with another provider', async () => {
+    const provider = jest.fn(() => Promise.resolve(testDb.db as never));
+    const element = () => (
+      <RoutinesScreen database={() => provider()} files={{ shareRoutineText: share }} />
+    );
+    await render(element());
+    await screen.findByText(text.empty);
+    await screen.rerender(element());
+    await screen.rerender(element());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.getByText(text.empty)).toBeTruthy();
+    expect(provider).toHaveBeenCalledTimes(1);
+  });
+
   it('reads the weights hint with the switch, not twice', async () => {
     await renderScreen();
     await screen.findByText(text.empty);

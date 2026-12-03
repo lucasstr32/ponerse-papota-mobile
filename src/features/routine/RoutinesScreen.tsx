@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -54,16 +54,20 @@ export function RoutinesScreen({
     setMessage({ text: value, error });
   }
 
+  // The provider of the latest render, read on focus without refreshing on every render.
+  const latestDatabase = useRef(database);
+  useEffect(() => {
+    latestDatabase.current = database;
+  }, [database]);
+
   const refresh = useCallback(async () => {
     try {
-      setItems(listPrograms(await database()));
+      setItems(listPrograms(await latestDatabase.current()));
     } catch (error) {
       if (__DEV__) console.warn('[routine]', error);
       setItems([]);
       setMessage({ text: text.listFailed, error: true });
     }
-    // The database provider does not change while the screen is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useFocusEffect(
