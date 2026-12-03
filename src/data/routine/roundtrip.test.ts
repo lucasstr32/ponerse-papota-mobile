@@ -256,15 +256,26 @@ describe('any program of any backup', () => {
     );
   });
 
+  // A slot implies a day and a program with days, so that program can be exported.
+  const withSlotArb = backupArb.filter((doc) => doc.slots.length > 0);
+  const referencedWeeksArb = waveWeeksArb.filter((text) => waveReference(text) !== null);
+
   it('rescales every cycle to another starting weight and keeps the rest of the slot', async () => {
+    const RUNS = 25;
     let cycles = 0;
     await assert(
       asyncProperty(
-        tuple(backupArb, array(waveWeeksArb, { minLength: 4, maxLength: 4 })),
-        async ([original, weeks]) => {
+        tuple(withSlotArb, referencedWeeksArb, array(waveWeeksArb, { minLength: 3, maxLength: 3 })),
+        async ([original, first, rest]) => {
+          const weeks = [first, ...rest];
           const doc = {
             ...original,
-            slots: original.slots.map((slot, i) => ({ ...slot, weeks: weeks[i % weeks.length]! })),
+            slots: original.slots.map((slot, i) => ({
+              ...slot,
+              // The first slot is always a cycle with a reference, so every run rescales one.
+              mode: i === 0 ? ('wave' as const) : slot.mode,
+              weeks: weeks[i % weeks.length]!,
+            })),
           };
           replaceAll(source.db, validated(doc));
           replaceAll(target.db, validated({ ...doc, ...EMPTY }));
@@ -312,9 +323,9 @@ describe('any program of any backup', () => {
           }
         },
       ),
-      { numRuns: 25 },
+      { numRuns: RUNS },
     );
-    expect(cycles).toBeGreaterThan(0);
+    expect(cycles).toBeGreaterThanOrEqual(RUNS);
   });
 
   it('carries no kg and only relative weeks without weights', async () => {
