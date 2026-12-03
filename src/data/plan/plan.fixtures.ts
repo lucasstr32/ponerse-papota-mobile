@@ -44,8 +44,8 @@ export interface SessionSpec {
   finished: boolean;
   /** One work set per entry. */
   entries: { slotUid: string; exerciseId: string; kg: number; reps: number }[];
-  /** An adjustment logged for the slot of the first entry. */
-  adjustment?: { slotUid: string };
+  /** The uids of the slots that get an adjustment logged in this session. */
+  adjustments?: string[];
 }
 
 /** Stores a session with one work set per entry, and returns it as the domain reads it. */
@@ -98,22 +98,22 @@ export function insertSession<R>(db: AppDatabase<R>, spec: SessionSpec): Session
   db.insert(sessions).values(rows.session).run();
   for (const row of rows.entries) db.insert(entries).values(row).run();
   for (const row of rows.sets) db.insert(setLogs).values(row).run();
-  if (spec.adjustment !== undefined) {
+  (spec.adjustments ?? []).forEach((slotUid, index) => {
     db.insert(adjustmentLogs)
       .values(
         adjustmentLogValues(
           {
-            slotUid: spec.adjustment.slotUid,
+            slotUid,
             sessionId: spec.id,
             rule: 'up',
             offsetBefore: 0,
             offsetAfter: 2.5,
             accepted: true,
           },
-          { id: `${spec.id}-adj`, date: spec.createdAt },
+          { id: `${spec.id}-adj${index}`, date: spec.createdAt },
         ),
       )
       .run();
-  }
+  });
   return toSessionRecord(rows.session, rows.entries, rows.sets);
 }

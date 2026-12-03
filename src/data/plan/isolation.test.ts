@@ -1,0 +1,362 @@
+import { asc, eq } from 'drizzle-orm';
+import { array, assert, constantFrom, integer, property, record } from 'fast-check';
+
+import { backupArb, validated } from '@/data/backup/backup.fixtures';
+import { replaceAll } from '@/data/backup/import';
+import { addDay, deleteDay, duplicateDay, moveDay, renameDay } from '@/data/plan/days';
+import { PlanEditError } from '@/data/plan/inputs';
+import { counterIds, insertSession, planDb, type PlanDatabase } from '@/data/plan/plan.fixtures';
+import {
+  createProgram,
+  deleteProgram,
+  renameProgram,
+  saveBlock,
+  setActiveProgram,
+} from '@/data/plan/programs';
+import { readProgramPlan, type PlanSlot } from '@/data/plan/read';
+import { addSlot, deleteSlot, duplicateSlot, moveSlot, updateSlot } from '@/data/plan/slots';
+import { entries, exercises, programs, sessions, setLogs, slots } from '@/data/schema';
+import { toSessionRecord } from '@/data/sessions';
+import { dumpTables } from '@/data/test-db.fixtures';
+
+const NOW = new Date('2026-12-05T10:00:00.000Z');
+
+/** The tables the editor must never change. */
+const UNTOUCHED = [
+  'sessions',
+  'entries',
+  'set_logs',
+  'adjustment_logs',
+  'goals',
+  'exercises',
+  'alternatives',
+  'app_meta',
+] as const;
+
+let fixture: PlanDatabase;
+let db: PlanDatabase['testDb']['db'];
+
+beforeEach(async () => {
+  fixture = await planDb();
+  db = fixture.testDb.db;
+});
+
+afterEach(() => {
+  fixture.testDb.close();
+});
+
+function untouched(): Record<string, unknown[][]> {
+  const dump = dumpTables(fixture.testDb.sqlite);
+  return Object.fromEntries(UNTOUCHED.map((table) => [table, dump[table]!]));
+}
+
+function sessionRecords() {
+  return db
+    .select()
+    .from(sessions)
+    .orderBy(asc(sessions.id))
+    .all()
+    .map((session) =>
+      toSessionRecord(
+        session,
+        db.select().from(entries).where(eq(entries.sessionId, session.id)).all(),
+        db
+          .select()
+          .from(setLogs)
+          .all()
+          .filter((set) => set.entryId.startsWith(`${session.id}-`)),
+      ),
+    );
+}
+
+function slotFields(slot: PlanSlot, over: Record<string, unknown> = {}) {
+  return {
+    exerciseId: slot.exerciseId,
+    mode: slot.mode,
+    sets: slot.sets,
+    repMin: slot.repMin,
+    repMax: slot.repMax,
+    kg: slot.kg,
+    increment: slot.increment,
+    warmup: slot.warmup,
+    restSeconds: slot.restSeconds,
+    supersetGroup: slot.supersetGroup,
+    rirTarget: slot.rirTarget,
+    note: slot.note,
+    weeks: slot.weeks,
+    autoDeload: slot.autoDeload,
+    ...over,
+  };
+}
+
+describe('editing the plan with a session in progress', () => {
+  it('never changes the log, whatever happens to the slots, the day and the program', () => {
+    const plan = readProgramPlan(db, fixture.programId)!;
+    const day = plan.days[0]!;
+    const squat = day.slots.find((slot) => slot.exerciseId === 'sq')!;
+    const other = day.slots.find((slot) => slot.uid !== squat.uid)!;
+    insertSession(db, {
+      id: 'live',
+      createdAt: '2026-12-04T09:00:00.000-03:00',
+      programId: fixture.programId,
+      dayId: day.id,
+      dayName: day.name,
+      finished: false,
+      entries: [
+        { slotUid: squat.uid, exerciseId: squat.exerciseId, kg: 100, reps: 6 },
+        { slotUid: other.uid, exerciseId: other.exerciseId, kg: 60, reps: 8 },
+      ],
+      adjustments: [squat.uid, other.uid],
+    });
+    const dump = untouched();
+    const records = sessionRecords();
+    expect(records).toHaveLength(1);
+    expect(dump['adjustment_logs']).toHaveLength(2);
+    const newId = counterIds('n');
+
+    const steps: (() => void)[] = [
+      () =>
+        updateSlot(
+          db,
+          squat.uid,
+          slotFields(squat, { exerciseId: 'dl', mode: 'range', weeks: '', kg: 100 }),
+          { now: NOW },
+        ),
+      () => deleteSlot(db, other.uid),
+      () => moveDay(db, day.id, 3),
+      () => renameDay(db, day.id, { name: 'Otro nombre', weekday: null }),
+      () => duplicateDay(db, day.id, { name: 'Copia', newId }),
+      () => deleteDay(db, day.id),
+      () => renameProgram(db, fixture.programId, { name: 'Renombrado' }),
+      () => deleteProgram(db, fixture.programId),
+    ];
+    for (const step of steps) {
+      step();
+      expect(untouched()).toEqual(dump);
+      expect(sessionRecords()).toEqual(records);
+      if (readProgramPlan(db, fixture.programId) !== null) {
+        expect(isClean(fixture.programId)).toBe(true);
+      }
+    }
+    expect(db.select().from(programs).all()).toEqual([]);
+  });
+});
+
+type OpKind =
+  | 'addSlot'
+  | 'updateSlot'
+  | 'moveSlot'
+  | 'duplicateSlot'
+  | 'deleteSlot'
+  | 'addDay'
+  | 'renameDay'
+  | 'moveDay'
+  | 'duplicateDay'
+  | 'deleteDay'
+  | 'createProgram'
+  | 'renameProgram'
+  | 'setActiveProgram'
+  | 'saveBlock'
+  | 'deleteProgram';
+
+const OP_KINDS: OpKind[] = [
+  'addSlot',
+  'updateSlot',
+  'moveSlot',
+  'duplicateSlot',
+  'deleteSlot',
+  'addDay',
+  'renameDay',
+  'moveDay',
+  'duplicateDay',
+  'deleteDay',
+  'createProgram',
+  'renameProgram',
+  'setActiveProgram',
+  'saveBlock',
+  'deleteProgram',
+];
+
+const opArb = record({
+  kind: constantFrom(...OP_KINDS),
+  a: integer({ min: 0, max: 1000 }),
+  b: integer({ min: 0, max: 1000 }),
+});
+
+const nth = <T>(rows: readonly T[], index: number): T | undefined =>
+  rows.length === 0 ? undefined : rows[index % rows.length];
+
+function apply(op: { kind: OpKind; a: number; b: number }, newId: () => string): void {
+  const allPrograms = db.select().from(programs).orderBy(asc(programs.id)).all();
+  if (op.kind === 'createProgram') {
+    createProgram(
+      db,
+      { name: 'Nuevo', blockName: 'Bloque' },
+      { activate: op.b % 2 === 0, now: NOW, newId },
+    );
+    return;
+  }
+  const program = nth(allPrograms, op.a);
+  if (program === undefined) return;
+  const plan = readProgramPlan(db, program.id)!;
+  const day = nth(plan.days, op.b);
+  const slot = nth(
+    plan.days.flatMap((d) => d.slots),
+    op.b,
+  );
+  const available = db
+    .select({ id: exercises.id })
+    .from(exercises)
+    .where(eq(exercises.archived, false))
+    .orderBy(asc(exercises.id))
+    .all();
+  const exerciseId = nth(available, op.a + op.b)?.id ?? 'unknown';
+  const newSlot = {
+    exerciseId,
+    mode: 'range',
+    sets: 3,
+    repMin: 8,
+    repMax: 12,
+    kg: 40,
+    increment: null,
+    warmup: 'none',
+    restSeconds: 90,
+    supersetGroup: null,
+    rirTarget: null,
+    note: '',
+    weeks: '',
+    autoDeload: true,
+  };
+
+  switch (op.kind) {
+    case 'addSlot':
+      if (day !== undefined) addSlot(db, day.id, newSlot, { newId });
+      break;
+    case 'updateSlot':
+      if (slot !== undefined) updateSlot(db, slot.uid, { ...newSlot, sets: 4 }, { now: NOW });
+      break;
+    case 'moveSlot':
+      if (slot !== undefined) moveSlot(db, slot.uid, op.a % 5);
+      break;
+    case 'duplicateSlot':
+      if (slot !== undefined) duplicateSlot(db, slot.uid, { newId });
+      break;
+    case 'deleteSlot':
+      if (slot !== undefined) deleteSlot(db, slot.uid);
+      break;
+    case 'addDay':
+      addDay(db, program.id, { name: 'Día', weekday: null }, { newId });
+      break;
+    case 'renameDay':
+      if (day !== undefined) renameDay(db, day.id, { name: 'Renombrado', weekday: 2 });
+      break;
+    case 'moveDay':
+      if (day !== undefined) moveDay(db, day.id, op.a % 4);
+      break;
+    case 'duplicateDay':
+      if (day !== undefined) duplicateDay(db, day.id, { name: 'Copia', newId });
+      break;
+    case 'deleteDay':
+      if (day !== undefined) deleteDay(db, day.id);
+      break;
+    case 'renameProgram':
+      renameProgram(db, program.id, { name: 'Renombrado' });
+      break;
+    case 'setActiveProgram':
+      setActiveProgram(db, program.id);
+      break;
+    case 'saveBlock':
+      saveBlock(
+        db,
+        program.id,
+        { name: 'B', weeks: 2, deloadWeek: null, rirByWeek: ['2', '1'] },
+        { now: NOW, newId },
+      );
+      break;
+    case 'deleteProgram':
+      deleteProgram(db, program.id);
+      break;
+  }
+}
+
+function positionsOf(programId: string): { days: number[]; slots: number[][] } {
+  const plan = readProgramPlan(db, programId)!;
+  return {
+    days: plan.days.map((day) => day.position),
+    slots: plan.days.map((day) => day.slots.map((slot) => slot.position)),
+  };
+}
+
+const isContiguous = (values: readonly number[]) => values.every((value, i) => value === i);
+
+function isClean(programId: string): boolean {
+  const { days, slots } = positionsOf(programId);
+  return isContiguous(days) && slots.every(isContiguous);
+}
+
+/** The ids of the programs whose days and slots are numbered 0..n-1. */
+function cleanPrograms(): Set<string> {
+  return new Set(
+    db
+      .select({ id: programs.id })
+      .from(programs)
+      .all()
+      .map((row) => row.id)
+      .filter(isClean),
+  );
+}
+
+describe('any sequence of editor operations', () => {
+  it('leaves the log, goals, exercises, alternatives and metadata as they were', () => {
+    assert(
+      property(
+        backupArb.filter((doc) => doc.programs.length >= 1),
+        array(opArb, { maxLength: 8 }),
+        (doc, ops) => {
+          replaceAll(db, validated(doc));
+          // A session that uses the first slots, finished or in progress, with an adjustment each.
+          const used = db.select().from(slots).orderBy(asc(slots.uid)).all().slice(0, 6);
+          if (used.length > 0) {
+            insertSession(db, {
+              id: 'iso-live',
+              createdAt: '2031-01-01T09:00:00.000-03:00',
+              programId: doc.programs[0]!.id,
+              dayId: used[0]!.dayId,
+              dayName: 'Día',
+              finished: ops.length % 2 === 0,
+              entries: used.map((s) => ({
+                slotUid: s.uid,
+                exerciseId: s.exerciseId,
+                kg: 50,
+                reps: 5,
+              })),
+              adjustments: used.map((s) => s.uid),
+            });
+          }
+          const before = untouched();
+          // A backup may number its days and slots across programs; the editor keeps contiguous
+          // the ones that were, and the ones it creates.
+          const initial = db
+            .select({ id: programs.id })
+            .from(programs)
+            .all()
+            .map((row) => row.id);
+          const clean = cleanPrograms();
+          const newId = counterIds('op-');
+          for (const op of ops) {
+            try {
+              apply(op, newId);
+            } catch (error) {
+              if (!(error instanceof PlanEditError)) throw error;
+            }
+          }
+          expect(untouched()).toEqual(before);
+          for (const { id } of db.select({ id: programs.id }).from(programs).all()) {
+            if (clean.has(id) || !initial.includes(id)) expect(isClean(id)).toBe(true);
+          }
+        },
+      ),
+      { numRuns: 25 },
+    );
+  });
+});
