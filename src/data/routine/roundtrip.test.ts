@@ -267,6 +267,7 @@ describe('any program of any backup', () => {
       asyncProperty(
         tuple(withSlotArb, referencedWeeksArb, array(waveWeeksArb, { minLength: 3, maxLength: 3 })),
         async ([original, first, rest]) => {
+          let rescaled = 0;
           const weeks = [first, ...rest];
           const doc = {
             ...original,
@@ -312,6 +313,7 @@ describe('any program of any backup', () => {
                 expect(imported).toEqual(rest);
                 if (rest.mode === 'wave' && waveReference(before) !== null) {
                   cycles++;
+                  rescaled++;
                   expect(shape(after)).toEqual(shape(before));
                   expect(waveReference(after)).toBe(startKg[index]);
                 } else {
@@ -321,10 +323,13 @@ describe('any program of any backup', () => {
               });
             });
           }
+          // Every run rescales a cycle; failing here, inside the property, prints the seed and the path.
+          expect(rescaled).toBeGreaterThan(0);
         },
       ),
       { numRuns: RUNS },
     );
+    // Also fails if the property ran fewer than RUNS times.
     expect(cycles).toBeGreaterThanOrEqual(RUNS);
   });
 
