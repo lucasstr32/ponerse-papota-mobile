@@ -12,6 +12,19 @@ function maxTwoDecimals(value: number): boolean {
   return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
 }
 
+/** The most characters of a name (program, block, day or exercise), for the editor and the files that bring plans in. */
+export const MAX_NAME_CHARS = 100;
+/** The most characters of a short label (day reference, superset group, RIR), same use. */
+export const MAX_LABEL_CHARS = 40;
+/** The most characters of a note, same use. */
+export const MAX_NOTE_CHARS = 2000;
+/** The most characters of a video link, same use. */
+export const MAX_URL_CHARS = 2000;
+/** The most days of a routine, same use. */
+export const MAX_ROUTINE_DAYS = 30;
+/** The most slots, and the most own exercises, of a routine, same use. */
+export const MAX_ROUTINE_SLOTS = 300;
+
 /** The most kg a weight can hold. */
 export const MAX_KG = 1000;
 

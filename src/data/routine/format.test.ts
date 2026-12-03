@@ -24,7 +24,16 @@ import {
   type RoutineDocument,
 } from '@/data/routine/format';
 import { minimalRoutine, routineArb } from '@/data/routine/routine.fixtures';
-import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
+import { MUSCLE_GROUPS } from '@/data/enums';
+import {
+  MAX_LABEL_CHARS,
+  MAX_NAME_CHARS,
+  MAX_NOTE_CHARS,
+  MAX_ROUTINE_DAYS,
+  MAX_ROUTINE_SLOTS,
+  MAX_URL_CHARS,
+  MAX_WAVE_WEEKS_CHARS,
+} from '@/data/validation';
 import { absoluteWeeks, relativeWeeks } from '@/domain/routine-weights';
 import { parseWeeks } from '@/domain/weeks';
 
@@ -173,6 +182,121 @@ describe('the numbers in the weeks', () => {
         expect(parseWeeks(rewritten).flat()).toHaveLength(parseWeeks(text).flat().length);
       }),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe('the limits of a routine file', () => {
+  const issueAt = (path: string) => (issue: string) => issue.startsWith(`${path}: `);
+
+  /** Each row: the path of the text, its cap, and how to write a value of it in a document. */
+  const TEXTS: [path: string, cap: number, write: (doc: RoutineDocument, value: string) => void][] =
+    [
+      ['program.name', MAX_NAME_CHARS, (doc, v) => void (doc.program.name = v)],
+      ['blocks.0.name', MAX_NAME_CHARS, (doc, v) => void (doc.blocks[0]!.name = v)],
+      ['days.0.name', MAX_NAME_CHARS, (doc, v) => void (doc.days[0]!.name = v)],
+      [
+        'customExercises.0.name',
+        MAX_NAME_CHARS,
+        (doc, v) => void (doc.customExercises[0]!.name = v),
+      ],
+      [
+        'days.0.ref',
+        MAX_LABEL_CHARS,
+        (doc, v) => {
+          doc.days[0]!.ref = v;
+          doc.slots[0]!.day = v;
+        },
+      ],
+      [
+        'slots.0.day',
+        MAX_LABEL_CHARS,
+        (doc, v) => {
+          doc.days[0]!.ref = v;
+          doc.slots[0]!.day = v;
+        },
+      ],
+      [
+        'slots.0.supersetGroup',
+        MAX_LABEL_CHARS,
+        (doc, v) => void (doc.slots[0]!.supersetGroup = v),
+      ],
+      ['slots.0.rirTarget', MAX_LABEL_CHARS, (doc, v) => void (doc.slots[0]!.rirTarget = v)],
+      ['blocks.0.rirByWeek.0', MAX_LABEL_CHARS, (doc, v) => void (doc.blocks[0]!.rirByWeek[0] = v)],
+      ['slots.0.note', MAX_NOTE_CHARS, (doc, v) => void (doc.slots[0]!.note = v)],
+      [
+        'customExercises.0.techniqueNote',
+        MAX_NOTE_CHARS,
+        (doc, v) => void (doc.customExercises[0]!.techniqueNote = v),
+      ],
+      [
+        'customExercises.0.videoUrl',
+        MAX_URL_CHARS,
+        (doc, v) => void (doc.customExercises[0]!.videoUrl = `https://x.y/${v}`),
+      ],
+    ];
+
+  it.each(TEXTS)('accepts %s as long as its cap', (_path, cap, write) => {
+    const doc = minimalRoutine();
+    // The link has a prefix of 12 characters.
+    write(doc, 'a'.repeat(_path.endsWith('videoUrl') ? cap - 12 : cap));
+    expect(parse(doc).ok).toBe(true);
+  });
+
+  it.each(TEXTS)('refuses %s one character over its cap', (path, cap, write) => {
+    const doc = minimalRoutine();
+    write(doc, 'a'.repeat(path.endsWith('videoUrl') ? cap - 11 : cap + 1));
+    expect(issuesOf(doc).some(issueAt(path))).toBe(true);
+  });
+
+  const withDays = (count: number) =>
+    change((doc) => {
+      doc.days = Array.from({ length: count }, (_, i) => ({
+        ref: `d${i + 1}`,
+        name: `Día ${i + 1}`,
+        weekday: null,
+      }));
+      doc.slots.forEach((slot) => (slot.day = 'd1'));
+    });
+  const withSlots = (count: number) =>
+    change((doc) => {
+      doc.slots = Array.from({ length: count }, () => ({ ...doc.slots[0]! }));
+    });
+  const withOwn = (count: number) =>
+    change((doc) => {
+      doc.customExercises = Array.from({ length: count }, (_, i) => ({
+        ...doc.customExercises[0]!,
+        id: `own${i}`,
+      }));
+    });
+  const withSecondary = (count: number) =>
+    change((doc) => {
+      doc.customExercises[0]!.secondaryGroups = Array.from({ length: count }, (_, i) => ({
+        group: MUSCLE_GROUPS[i % MUSCLE_GROUPS.length]!,
+        weight: 0.5,
+      }));
+    });
+  const withRir = (count: number) =>
+    change((doc) => {
+      doc.blocks[0]!.weeks = count;
+      doc.blocks[0]!.rirByWeek = Array.from({ length: count }, () => '2');
+    });
+
+  it.each([
+    ['days', MAX_ROUTINE_DAYS, withDays],
+    ['slots', MAX_ROUTINE_SLOTS, withSlots],
+    ['customExercises', MAX_ROUTINE_SLOTS, withOwn],
+    ['customExercises.0.secondaryGroups', MUSCLE_GROUPS.length, withSecondary],
+  ] as const)('accepts as many %s as its cap, and refuses one more', (path, cap, build) => {
+    expect(parse(build(cap)).ok).toBe(true);
+    expect(issuesOf(build(cap + 1)).some(issueAt(path))).toBe(true);
+  });
+
+  it('refuses more than 12 weeks of RIR labels with the cap of the list', () => {
+    expect(parse(withRir(12)).ok).toBe(true);
+    const issues = issuesOf(withRir(13));
+    expect(issues.some((issue) => /^blocks\.0\.rirByWeek: .*(too big|at most)/i.test(issue))).toBe(
+      true,
     );
   });
 });

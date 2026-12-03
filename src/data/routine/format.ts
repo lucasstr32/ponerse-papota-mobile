@@ -14,6 +14,12 @@ import {
   increment,
   kg,
   MAX_KG,
+  MAX_LABEL_CHARS,
+  MAX_NAME_CHARS,
+  MAX_NOTE_CHARS,
+  MAX_ROUTINE_DAYS,
+  MAX_ROUTINE_SLOTS,
+  MAX_URL_CHARS,
   MAX_WAVE_WEEKS_CHARS,
   restSeconds,
   reps,
@@ -54,70 +60,77 @@ export function weeksInRange(text: string, max: number): boolean {
     });
 }
 
-const text = z.string().min(1);
+const name = z.string().min(1).max(MAX_NAME_CHARS);
+const ref = z.string().min(1).max(MAX_LABEL_CHARS);
+const label = rirLabel.max(MAX_LABEL_CHARS);
 
 const routineShape = z.strictObject({
   format: z.literal(ROUTINE_FORMAT),
   version: z.literal(ROUTINE_VERSION),
   /** Whether the weights of the author travel. Without them every kg is null or relative. */
   weights: z.boolean(),
-  program: z.strictObject({ name: text }),
+  program: z.strictObject({ name }),
   blocks: z
     .array(
       z.strictObject({
-        name: text,
+        name,
         weeks,
         deloadWeek: boundedInt(0, 11).nullable(),
-        rirByWeek: z.array(rirLabel),
+        rirByWeek: z.array(label).max(12),
       }),
     )
     .max(1),
   days: z
     .array(
       z.strictObject({
-        ref: text,
-        name: text,
+        ref,
+        name,
         weekday: boundedInt(1, 7).nullable(),
       }),
     )
-    .min(1),
-  slots: z.array(
-    z.strictObject({
-      day: text,
-      exerciseId,
-      mode: z.enum(PROGRESSION_MODES),
-      sets,
-      repMin: reps,
-      repMax: reps,
-      kg: kg.nullable(),
-      increment: increment.nullable(),
-      warmup: z.enum(WARMUP_LEVELS),
-      restSeconds,
-      supersetGroup: z.string().nullable(),
-      rirTarget: rirLabel.nullable(),
-      note: z.string(),
-      weeks: waveWeeksText,
-      autoDeload: z.boolean(),
-    }),
-  ),
-  customExercises: z.array(
-    z.strictObject({
-      id: exerciseId,
-      name: text,
-      primaryGroup: z.enum(MUSCLE_GROUPS),
-      secondaryGroups: z.array(
-        z.strictObject({ group: z.enum(MUSCLE_GROUPS), weight: z.number().gt(0).max(1) }),
-      ),
-      equipment: z.enum(EQUIPMENT),
-      increment,
-      unit: z.enum(MEASURE_UNITS),
-      bodyweight: z.boolean(),
-      fromFloor: z.boolean(),
-      unilateral: z.boolean(),
-      techniqueNote: z.string(),
-      videoUrl: z.string().nullable(),
-    }),
-  ),
+    .min(1)
+    .max(MAX_ROUTINE_DAYS),
+  slots: z
+    .array(
+      z.strictObject({
+        day: ref,
+        exerciseId,
+        mode: z.enum(PROGRESSION_MODES),
+        sets,
+        repMin: reps,
+        repMax: reps,
+        kg: kg.nullable(),
+        increment: increment.nullable(),
+        warmup: z.enum(WARMUP_LEVELS),
+        restSeconds,
+        supersetGroup: z.string().max(MAX_LABEL_CHARS).nullable(),
+        rirTarget: label.nullable(),
+        note: z.string().max(MAX_NOTE_CHARS),
+        weeks: waveWeeksText,
+        autoDeload: z.boolean(),
+      }),
+    )
+    .max(MAX_ROUTINE_SLOTS),
+  customExercises: z
+    .array(
+      z.strictObject({
+        id: exerciseId,
+        name,
+        primaryGroup: z.enum(MUSCLE_GROUPS),
+        secondaryGroups: z
+          .array(z.strictObject({ group: z.enum(MUSCLE_GROUPS), weight: z.number().gt(0).max(1) }))
+          .max(MUSCLE_GROUPS.length),
+        equipment: z.enum(EQUIPMENT),
+        increment,
+        unit: z.enum(MEASURE_UNITS),
+        bodyweight: z.boolean(),
+        fromFloor: z.boolean(),
+        unilateral: z.boolean(),
+        techniqueNote: z.string().max(MAX_NOTE_CHARS),
+        videoUrl: z.string().max(MAX_URL_CHARS).nullable(),
+      }),
+    )
+    .max(MAX_ROUTINE_SLOTS),
 });
 
 /**
