@@ -390,14 +390,65 @@ describe('weeks near the limit', () => {
     });
   }
 
+  type WeeksCase = [body: string, weights: boolean, choice: number, cents: number];
+
+  // 498 segments of 7 characters: 3983 as typed, under the limit.
+  const SEGMENTS = Array.from({ length: 498 }, () => '1x1@100');
+  /** One week per line: its relative form is the same text, so it fits and imports. */
+  const FITS: WeeksCase = [SEGMENTS.join('\n'), true, 0, 1];
+  /** One week joined with "+": it fits as typed, but its relative form joins with " + " (4977). */
+  const TOO_LONG_RELATIVE: WeeksCase = [SEGMENTS.join('+'), true, 0, 1];
+  const EXAMPLES: [WeeksCase][] = [[FITS], [TOO_LONG_RELATIVE]];
+
+  async function importOrRefuse(
+    ...[body, weights, choice, cents]: WeeksCase
+  ): Promise<'unparsed' | 'imported' | 'refused'> {
+    const text = weights ? body : `1x1@100 + ${body}`;
+    const doc = minimalRoutine();
+    doc.weights = weights;
+    doc.slots[0]!.weeks = text;
+    if (!weights) for (const slot of doc.slots) slot.kg = null;
+    const parsed = parseRoutine(JSON.stringify(doc));
+    if (!parsed.ok) return 'unparsed';
+
+    const start = [waveReference(text) ?? 75, 0.01, 37.5, 1000, cents / 100][choice]!;
+    const db = await prepared();
+    try {
+      const before = dumpTables(db.sqlite);
+      let importedId: string;
+      try {
+        importedId = importRoutine(db.db, parsed.routine, {
+          startKg: [start, 60, 40],
+          activate: true,
+          now: NOW,
+          newId: counter(),
+        }).programId;
+      } catch (error) {
+        expect(error).toBeInstanceOf(RoutineImportError);
+        expect(error).toMatchObject({ code: 'weeksTooLong', slot: 0 });
+        expect(dumpTables(db.sqlite)).toEqual(before);
+        return 'refused';
+      }
+      for (const includeWeights of [true, false]) {
+        const out = serializeRoutine(exportRoutine(db.db, importedId, { includeWeights }));
+        const again = parseRoutine(out);
+        if (!again.ok) throw new Error(`${includeWeights}: ${again.issues.join('; ')}`);
+      }
+      return 'imported';
+    } finally {
+      db.close();
+    }
+  }
+
+  it('imports the example that fits as typed and in its relative form', async () => {
+    expect(await importOrRefuse(...FITS)).toBe('imported');
+  });
+
+  it('refuses the example whose relative form passes the limit, and writes nothing', async () => {
+    expect(await importOrRefuse(...TOO_LONG_RELATIVE)).toBe('refused');
+  });
+
   it('imports and exports again, or refuses with a typed error and writes nothing', async () => {
-    // Both branches by construction: 498 segments of 7 characters, joined with a new line they fit
-    // (3983 characters); joined with "+" they also fit as typed, but not once written with " + ".
-    const segments = Array.from({ length: 498 }, () => '1x1@100');
-    const EXAMPLES: [[string, boolean, number, number]][] = [
-      [[segments.join('\n'), true, 0, 1]],
-      [[segments.join('+'), true, 0, 1]],
-    ];
     let imported = 0;
     let refused = 0;
     await assert(
@@ -408,43 +459,10 @@ describe('weeks near the limit', () => {
           integer({ min: 0, max: 4 }),
           integer({ min: 1, max: 100_000 }),
         ),
-        async ([body, weights, choice, cents]) => {
-          const text = weights ? body : `1x1@100 + ${body}`;
-          const doc = minimalRoutine();
-          doc.weights = weights;
-          doc.slots[0]!.weeks = text;
-          if (!weights) for (const slot of doc.slots) slot.kg = null;
-          const parsed = parseRoutine(JSON.stringify(doc));
-          if (!parsed.ok) return;
-
-          const start = [waveReference(text) ?? 75, 0.01, 37.5, 1000, cents / 100][choice]!;
-          const db = await prepared();
-          try {
-            const before = dumpTables(db.sqlite);
-            let importedId: string;
-            try {
-              importedId = importRoutine(db.db, parsed.routine, {
-                startKg: [start, 60, 40],
-                activate: true,
-                now: NOW,
-                newId: counter(),
-              }).programId;
-            } catch (error) {
-              expect(error).toBeInstanceOf(RoutineImportError);
-              expect(error).toMatchObject({ code: 'weeksTooLong', slot: 0 });
-              expect(dumpTables(db.sqlite)).toEqual(before);
-              refused++;
-              return;
-            }
-            imported++;
-            for (const includeWeights of [true, false]) {
-              const out = serializeRoutine(exportRoutine(db.db, importedId, { includeWeights }));
-              const again = parseRoutine(out);
-              if (!again.ok) throw new Error(`${includeWeights}: ${again.issues.join('; ')}`);
-            }
-          } finally {
-            db.close();
-          }
+        async (args) => {
+          const outcome = await importOrRefuse(...args);
+          if (outcome === 'imported') imported++;
+          if (outcome === 'refused') refused++;
         },
       ),
       {
