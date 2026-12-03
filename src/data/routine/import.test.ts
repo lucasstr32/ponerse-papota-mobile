@@ -1,5 +1,10 @@
 import { minimalBackup } from '@/data/backup/backup.fixtures';
-import { importRoutine, previewRoutineImport, RoutineImportError } from '@/data/routine/import';
+import {
+  importRoutine,
+  previewRoutineImport,
+  RoutineImportError,
+  type RoutineImportErrorCode,
+} from '@/data/routine/import';
 import { minimalRoutine, validatedRoutine } from '@/data/routine/routine.fixtures';
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { toLocalIso } from '@/data/time';
@@ -529,7 +534,12 @@ describe('importRoutine', () => {
         return text;
       }
 
-      function refuse(doc: RoutineDocument, startKg: number[], slot: number): void {
+      function refuse(
+        doc: RoutineDocument,
+        startKg: (number | null)[],
+        slot: number,
+        code: RoutineImportErrorCode = 'weeksTooLong',
+      ): void {
         const before = dumpTables(testDb.sqlite);
         let caught: unknown;
         try {
@@ -538,7 +548,7 @@ describe('importRoutine', () => {
           caught = error;
         }
         expect(caught).toBeInstanceOf(RoutineImportError);
-        expect(caught).toMatchObject({ code: 'weeksTooLong', slot });
+        expect(caught).toMatchObject({ code, slot });
         expect(dumpTables(testDb.sqlite)).toEqual(before);
       }
 
@@ -595,6 +605,37 @@ describe('importRoutine', () => {
         const raw = canonical.replace(' + ', '+');
         expect(raw).toHaveLength(MAX_WAVE_WEEKS_CHARS - 1);
         refuse(withoutWeights(raw), [100, 60, 40], 0);
+      });
+
+      it('refuses a cycle whose rescaled numbers pass the heaviest weight, and writes nothing', () => {
+        const doc = minimalRoutine();
+        doc.slots[0]!.weeks = '1x1@0.01 + 1x1@0.27';
+        refuse(doc, [37.5, 60, 40], 0, 'weeksOutOfRange');
+      });
+
+      it('says which cycle passes the heaviest weight', () => {
+        const doc = minimalRoutine();
+        doc.slots[2] = { ...doc.slots[0]!, weeks: '1x1@0.01 + 1x1@0.27' };
+        refuse(doc, [75, 60, 37.5], 2, 'weeksOutOfRange');
+      });
+
+      it('refuses a relative cycle that passes the heaviest weight only with the weight the user gives', () => {
+        refuse(withoutWeights('1x1@100 + 1x1@1000'), [100.25, 60, 40], 0, 'weeksOutOfRange');
+      });
+
+      it('refuses relative weeks of a slot that is not a cycle when they pass the heaviest weight', () => {
+        const doc = withoutWeights('1x1@100');
+        doc.slots[1]!.weeks = '1x5@100\n1x5@2000';
+        refuse(doc, [100, 60, 40], 1, 'weeksOutOfRange');
+      });
+
+      it('imports numbers at the heaviest weight, kg and %', () => {
+        const text = '1x1@100 + 1x1@1000 + 1x1@1000%';
+        expect(formatWeeks(parseWeeks(text))).toBe(text);
+        const { programId } = run(validatedRoutine(withoutWeights(text)), {
+          startKg: [100, 60, 40],
+        });
+        expect(slotsOf(programId)[0]!.weeks).toBe(text);
       });
     });
 

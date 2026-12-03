@@ -1,4 +1,16 @@
-import { assert, jsonValue, property, sample, string } from 'fast-check';
+import {
+  array,
+  assert,
+  boolean,
+  constant,
+  integer,
+  jsonValue,
+  oneof,
+  property,
+  sample,
+  string,
+  tuple,
+} from 'fast-check';
 
 import { minimalBackup } from '@/data/backup/backup.fixtures';
 import { serializeBackup } from '@/data/backup/format';
@@ -13,6 +25,8 @@ import {
 } from '@/data/routine/format';
 import { minimalRoutine, routineArb } from '@/data/routine/routine.fixtures';
 import { MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
+import { absoluteWeeks, relativeWeeks } from '@/domain/routine-weights';
+import { parseWeeks } from '@/domain/weeks';
 
 function parse(doc: unknown) {
   return parseRoutine(JSON.stringify(doc));
@@ -56,15 +70,15 @@ describe('shareableVideoUrl', () => {
   });
 });
 
-describe('the weeks of a slot', () => {
-  function withWeeks(text: string, weights = true): RoutineDocument {
-    return change((doc) => {
-      doc.weights = weights;
-      doc.slots[0]!.weeks = text;
-      if (!weights) doc.slots.forEach((slot) => (slot.kg = null));
-    });
-  }
+function withWeeks(text: string, weights = true): RoutineDocument {
+  return change((doc) => {
+    doc.weights = weights;
+    doc.slots[0]!.weeks = text;
+    if (!weights) doc.slots.forEach((slot) => (slot.kg = null));
+  });
+}
 
+describe('the weeks of a slot', () => {
   it('accepts a text as long as the limit', () => {
     expect(parse(withWeeks('a'.repeat(MAX_WAVE_WEEKS_CHARS))).ok).toBe(true);
   });
@@ -88,6 +102,78 @@ describe('the weeks of a slot', () => {
     const result = results[0]!;
     if (result.ok) throw new Error('Expected an invalid routine');
     expect(result.issues.some((issue) => /^slots\.0\.weeks: /.test(issue))).toBe(true);
+  });
+});
+
+describe('the numbers in the weeks', () => {
+  const inWeeks = (issue: string) => /^slots\.0\.weeks: /.test(issue);
+
+  it.each(['1x5@1000', '1x5@0', '1x5@0.01', '1x5@1000%', '1x5@100\n1x5@0.125'])(
+    'accepts %j with weights',
+    (text) => {
+      expect(parse(withWeeks(text)).ok).toBe(true);
+    },
+  );
+
+  it.each([
+    '1x5@1000.01',
+    '1x5@1000.01%',
+    '1x5@0.001 + 1x5@100',
+    `1x5@${'1'.repeat(400)}`,
+    '1x5@1000000000000000000000',
+  ])('refuses %j with weights', (text) => {
+    expect(issuesOf(withWeeks(text)).some(inWeeks)).toBe(true);
+  });
+
+  it.each(['1x5@100\n1x5@10000000', '1x5@100\n1x5@1000%'])('accepts %j without weights', (text) => {
+    expect(parse(withWeeks(text, false)).ok).toBe(true);
+  });
+
+  it.each(['1x5@100\n1x5@10000000.01', '1x5@100\n1x5@1000.01%'])(
+    'refuses %j without weights',
+    (text) => {
+      expect(issuesOf(withWeeks(text, false)).some(inWeeks)).toBe(true);
+    },
+  );
+
+  it('refuses any number too big to travel', () => {
+    const digits = array(integer({ min: 0, max: 9 }), { minLength: 8, maxLength: 399 }).map(
+      (list) => list.join(''),
+    );
+    const big = tuple(
+      integer({ min: 1, max: 9 }),
+      digits,
+      oneof(constant(''), constant('.5')),
+      boolean(),
+    ).map(([first, rest, decimals, pct]) => `${first}${rest}${decimals}${pct ? '%' : ''}`);
+    assert(
+      property(big, boolean(), (value, weights) => {
+        const issues = issuesOf(withWeeks(`1x5@100\n1x5@${value}`, weights));
+        expect(issues.some(inWeeks)).toBe(true);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it('rewrites any number inside the limits without exponents or lost segments', () => {
+    const kgArb = oneof(
+      constant(0),
+      integer({ min: 1, max: 100_000 }).map((cents) => cents / 100),
+    );
+    const segment = tuple(kgArb, boolean()).map(([value, pct]) => `1x5@${value}${pct ? '%' : ''}`);
+    const weeksArb = array(array(segment, { minLength: 1, maxLength: 3 }), {
+      minLength: 1,
+      maxLength: 4,
+    }).map((lines) => lines.map((line) => line.join(' + ')).join('\n'));
+    const start = integer({ min: 1, max: 100_000 }).map((cents) => cents / 100);
+    assert(
+      property(weeksArb, start, (text, startKg) => {
+        const rewritten = absoluteWeeks(relativeWeeks(text), startKg);
+        expect(rewritten).not.toMatch(/e[+-]|Infinity|NaN/i);
+        expect(parseWeeks(rewritten).flat()).toHaveLength(parseWeeks(text).flat().length);
+      }),
+      { numRuns: 100 },
+    );
   });
 });
 

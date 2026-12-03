@@ -11,6 +11,7 @@ import type { RoutineDocument } from '@/data/routine/format';
 import { programs, slots } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
+import { MAX_KG } from '@/data/validation';
 import {
   applyMigrations,
   createTestDatabase,
@@ -325,9 +326,30 @@ describe('importing', () => {
     expect(screen.queryByText(fill(t.doneActive, { name: 'Programa' }))).toBeNull();
   });
 
+  it('blames the field when the weight makes a number of the weeks too heavy', async () => {
+    await review(
+      withoutWeights((doc) => {
+        doc.slots[0]!.weeks = '1x1@100 + 1x1@1000';
+      }),
+    );
+    const before = state();
+    await type(0, '100,25');
+    await press(t.importButton);
+    expect(await screen.findAllByText(fill(t.weeksOutOfRangeField, { max: MAX_KG }))).toBeTruthy();
+    const ready = fill(t.ready, { name: 'Programa' });
+    expect(announce.mock.calls.filter(([said]) => said === ready)).toHaveLength(1);
+    const onTitle = focus.mock.calls.filter(
+      ([target]) => target.props.accessibilityRole === 'header',
+    );
+    expect(onTitle).toHaveLength(1);
+    expect(state()).toEqual(before);
+    expect(screen.queryByText(fill(t.doneActive, { name: 'Programa' }))).toBeNull();
+  });
+
   it.each([
     ['invalidStartWeight', fill(t.invalidKg, { exercise: 'Press banca', day: 'Torso' })],
     ['missingStartWeight', fill(t.required, { exercise: 'Press banca', day: 'Torso' })],
+    ['weeksOutOfRange', fill(t.weeksOutOfRangeField, { max: MAX_KG })],
   ] as const)('shows %s in the field of its slot', async (code, message) => {
     await review(withoutWeights());
     await type(0, '80');
@@ -357,16 +379,42 @@ describe('importing', () => {
     expect(screen.queryByText(fill(text.errors.weeksTooLongImport, { exercise: 'bp' }))).toBeNull();
   });
 
-  it('shows a general failure when the weeks error names no slot', async () => {
-    await review(withoutWeights());
+  it('names the exercise by its name when a slot without a field has weeks out of range', async () => {
+    await review(
+      withoutWeights((doc) => {
+        doc.slots[1]!.mode = 'free';
+        doc.slots[1]!.kg = null;
+      }),
+    );
+    expect(screen.queryByLabelText(labels()[1]!)).toBeNull();
     await type(0, '80');
     importMock.mockImplementation(() => {
-      throw new RoutineImportError('weeksTooLong', null);
+      throw new RoutineImportError('weeksOutOfRange', 1);
     });
     await press(t.importButton);
-    expect(await screen.findByText(text.errors.failed)).toBeTruthy();
-    expect(screen.getByText(t.weightsTitle)).toBeTruthy();
+    expect(
+      await screen.findByText(
+        fill(text.errors.weeksOutOfRangeImport, { exercise: 'Press banca', max: MAX_KG }),
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(fill(text.errors.weeksOutOfRangeImport, { exercise: 'bp', max: MAX_KG })),
+    ).toBeNull();
   });
+
+  it.each(['weeksTooLong', 'weeksOutOfRange'] as const)(
+    'shows a general failure when the %s error names no slot',
+    async (code) => {
+      await review(withoutWeights());
+      await type(0, '80');
+      importMock.mockImplementation(() => {
+        throw new RoutineImportError(code, null);
+      });
+      await press(t.importButton);
+      expect(await screen.findByText(text.errors.failed)).toBeTruthy();
+      expect(screen.getByText(t.weightsTitle)).toBeTruthy();
+    },
+  );
 
   it('reports an unexpected failure and writes nothing', async () => {
     await review(withoutWeights());

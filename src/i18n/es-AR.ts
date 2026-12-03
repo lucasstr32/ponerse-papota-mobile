@@ -110,6 +110,8 @@ export const esAR = {
       failed: 'No se pudo importar la rutina. Tus datos no cambiaron.',
       weeksTooLongImport:
         'Las semanas de {exercise} son demasiado largas para importar esta rutina. Tus datos no cambiaron.',
+      weeksOutOfRangeImport:
+        'Las semanas de {exercise} tienen un peso de más de {max} kg y la rutina no se puede importar. Tus datos no cambiaron.',
     },
     import: {
       title: 'Importar rutina',
@@ -135,6 +137,8 @@ export const esAR = {
       invalidKg: 'El peso de {exercise} ({day}) no es válido.',
       fieldsSummary: 'Revisá los pesos marcados.',
       weeksTooLongField: 'Con este peso, las semanas quedan demasiado largas. Probá con otro.',
+      weeksOutOfRangeField:
+        'Con este peso, alguna serie de las semanas pasa de {max} kg. Probá con uno menor.',
       importButton: 'Importar rutina',
       hasActive: 'Ya tenés una rutina activa: {name}. ¿Querés usar la nueva?',
       activate: 'Importar y usar esta',

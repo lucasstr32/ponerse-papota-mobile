@@ -13,6 +13,7 @@ import {
   type RoutinePreview,
   type StartWeight,
 } from '@/data/routine/import';
+import { MAX_KG } from '@/data/validation';
 import { formatDecimal } from '@/domain/num';
 import type { OpenResult } from '@/features/backup/files';
 import { pickRoutineFile, readRoutineFile } from '@/features/routine/files';
@@ -222,13 +223,20 @@ export function ImportRoutineScreen({
                 ? fill(t.invalidKg, describe(item))
                 : cause.code === 'missingStartWeight'
                   ? fill(t.required, describe(item))
-                  : t.weeksTooLongField;
+                  : cause.code === 'weeksOutOfRange'
+                    ? fill(t.weeksOutOfRangeField, { max: MAX_KG })
+                    : t.weeksTooLongField;
             setFieldErrors({ [cause.slot]: message });
             return 'review';
           }
           if (cause.code === 'weeksTooLong' && slot) {
             const exercise = preview.slotExercises[cause.slot ?? -1] ?? slot.exerciseId;
             setError(fill(text.errors.weeksTooLongImport, { exercise }));
+            return 'review';
+          }
+          if (cause.code === 'weeksOutOfRange' && slot) {
+            const exercise = preview.slotExercises[cause.slot ?? -1] ?? slot.exerciseId;
+            setError(fill(text.errors.weeksOutOfRangeImport, { exercise, max: MAX_KG }));
             return 'review';
           }
         }

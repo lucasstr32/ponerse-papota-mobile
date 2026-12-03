@@ -13,6 +13,8 @@ import {
   exerciseId,
   increment,
   kg,
+  MAX_KG,
+  MAX_WAVE_WEEKS_CHARS,
   restSeconds,
   reps,
   rirLabel,
@@ -21,6 +23,7 @@ import {
   weeks,
 } from '@/data/validation';
 import { waveReference } from '@/domain/routine-weights';
+import { parseWeeks } from '@/domain/weeks';
 
 export const ROUTINE_FORMAT = 'gymtracker-routine';
 export const ROUTINE_VERSION = 1;
@@ -29,6 +32,27 @@ export const MAX_ROUTINE_CHARS = 1024 * 1024;
 
 /** The most issues `parseRoutine` reports, so a very broken file does not flood the caller. */
 const MAX_ISSUES = 20;
+
+/** The smallest number of the weeks that is not 0: a reference this small still divides safely. */
+export const MIN_WAVE_VALUE = 0.01;
+/**
+ * The largest number of the weeks relative to a reference, without `%`: a segment of `MAX_KG`
+ * over a reference of `MIN_WAVE_VALUE`, with the reference valued at 100.
+ */
+export const MAX_RELATIVE_WAVE_VALUE = 10_000_000;
+
+/**
+ * Whether every number of the weeks is 0 or in `[MIN_WAVE_VALUE, max]`. A `%` number is always
+ * held to `MAX_KG`.
+ */
+export function weeksInRange(text: string, max: number): boolean {
+  return parseWeeks(text)
+    .flat()
+    .every((segment) => {
+      const top = segment.pct ? MAX_KG : max;
+      return segment.kg === 0 || (segment.kg >= MIN_WAVE_VALUE && segment.kg <= top);
+    });
+}
 
 const text = z.string().min(1);
 
@@ -149,6 +173,14 @@ function checkIntegrity(doc: RoutineDocument, report: Report): void {
     if (block.deloadWeek !== null && block.deloadWeek >= block.weeks) {
       report('deloadWeek must be inside the block', ['blocks', index, 'deloadWeek']);
     }
+  });
+
+  // T7: every number of the weeks is 0 or inside the range that survives being rewritten.
+  doc.slots.forEach((slot, index) => {
+    if (slot.weeks.length > MAX_WAVE_WEEKS_CHARS) return;
+    const max = doc.weights ? MAX_KG : MAX_RELATIVE_WAVE_VALUE;
+    if (!weeksInRange(slot.weeks, max))
+      report('A number of the weeks is out of range', ['slots', index, 'weeks']);
   });
 
   // T6: without weights no kg of the author travels.

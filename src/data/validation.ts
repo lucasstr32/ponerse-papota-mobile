@@ -12,11 +12,14 @@ function maxTwoDecimals(value: number): boolean {
   return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
 }
 
+/** The most kg a weight can hold. */
+export const MAX_KG = 1000;
+
 /** kg of weight; negative means assistance. At most 2 decimals. */
 export const kg = z
   .number()
   .min(-200)
-  .max(1000)
+  .max(MAX_KG)
   .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
 
 /** Plate or step increment in kg. At most 2 decimals. */

@@ -290,7 +290,8 @@ describe('any program of any backup', () => {
             const startKg: (number | null)[] = result.routine.slots.map(() => null);
             for (const start of previewRoutineImport(target.db, result.routine).startWeights) {
               startKg[start.slot] = start.required
-                ? snapKg(start.suggestedKg! + 2.5)
+                ? // Half as heavy again: weeks of up to 500 kg (the arbitraries) stay under MAX_KG once rescaled.
+                  snapKg(start.suggestedKg! * 1.5)
                 : start.suggestedKg;
             }
             const importedId = importRoutine(target.db, result.routine, {
@@ -403,11 +404,20 @@ describe('weeks near the limit', () => {
   const FITS: WeeksCase = [SEGMENTS.join('\n'), true, 0, 1];
   /** One week joined with "+": it fits as typed, but its relative form joins with " + " (4977). */
   const TOO_LONG_RELATIVE: WeeksCase = [SEGMENTS.join('+'), true, 0, 1];
-  const EXAMPLES: [WeeksCase][] = [[FITS], [TOO_LONG_RELATIVE]];
+  // A case fast-check found: 0.27 over a reference of 0.01 is 2700 relative, 1012.5 kg from 37.5.
+  const OUT_OF_RANGE: WeeksCase = ['1x1@0.01 + 1x1@0.27', true, 2, 1];
+  // Without weights, 2000 relative to 100 is 20000 kg from 1000.
+  const OUT_OF_RANGE_RELATIVE: WeeksCase = ['1x1@2000', false, 3, 1];
+  const EXAMPLES: [WeeksCase][] = [
+    [FITS],
+    [TOO_LONG_RELATIVE],
+    [OUT_OF_RANGE],
+    [OUT_OF_RANGE_RELATIVE],
+  ];
 
   async function importOrRefuse(
     ...[body, weights, choice, cents]: WeeksCase
-  ): Promise<'unparsed' | 'imported' | 'refused'> {
+  ): Promise<'unparsed' | 'imported' | 'weeksTooLong' | 'weeksOutOfRange'> {
     const text = weights ? body : `1x1@100 + ${body}`;
     const doc = minimalRoutine();
     doc.weights = weights;
@@ -430,9 +440,11 @@ describe('weeks near the limit', () => {
         }).programId;
       } catch (error) {
         expect(error).toBeInstanceOf(RoutineImportError);
-        expect(error).toMatchObject({ code: 'weeksTooLong', slot: 0 });
+        expect(error).toMatchObject({ slot: 0 });
+        const code = (error as RoutineImportError).code;
+        expect(['weeksTooLong', 'weeksOutOfRange']).toContain(code);
         expect(dumpTables(db.sqlite)).toEqual(before);
-        return 'refused';
+        return code as 'weeksTooLong' | 'weeksOutOfRange';
       }
       for (const includeWeights of [true, false]) {
         const out = serializeRoutine(exportRoutine(db.db, importedId, { includeWeights }));
@@ -450,12 +462,20 @@ describe('weeks near the limit', () => {
   });
 
   it('refuses the example whose relative form passes the limit, and writes nothing', async () => {
-    expect(await importOrRefuse(...TOO_LONG_RELATIVE)).toBe('refused');
+    expect(await importOrRefuse(...TOO_LONG_RELATIVE)).toBe('weeksTooLong');
   });
+
+  it.each([[OUT_OF_RANGE], [OUT_OF_RANGE_RELATIVE]])(
+    'refuses the example whose numbers pass the heaviest weight once rescaled, and writes nothing',
+    async (example) => {
+      expect(await importOrRefuse(...example)).toBe('weeksOutOfRange');
+    },
+  );
 
   it('imports and exports again, or refuses with a typed error and writes nothing', async () => {
     let imported = 0;
-    let refused = 0;
+    let tooLong = 0;
+    let outOfRange = 0;
     await assert(
       asyncProperty(
         tuple(
@@ -467,7 +487,8 @@ describe('weeks near the limit', () => {
         async (args) => {
           const outcome = await importOrRefuse(...args);
           if (outcome === 'imported') imported++;
-          if (outcome === 'refused') refused++;
+          if (outcome === 'weeksTooLong') tooLong++;
+          if (outcome === 'weeksOutOfRange') outOfRange++;
         },
       ),
       {
@@ -477,7 +498,8 @@ describe('weeks near the limit', () => {
       },
     );
     expect(imported).toBeGreaterThan(0);
-    expect(refused).toBeGreaterThan(0);
+    expect(tooLong).toBeGreaterThan(0);
+    expect(outOfRange).toBeGreaterThan(0);
   });
 
   it('exports a text up to a little over the limit, or refuses it with a typed error', async () => {

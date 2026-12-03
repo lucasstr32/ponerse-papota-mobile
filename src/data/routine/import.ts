@@ -2,12 +2,12 @@ import { eq } from 'drizzle-orm';
 
 import type { AppDatabase } from '@/data/db';
 import type { ProgressionMode } from '@/data/enums';
-import { shareableVideoUrl, type ValidRoutine } from '@/data/routine/format';
+import { shareableVideoUrl, type ValidRoutine, weeksInRange } from '@/data/routine/format';
 import { blockRow, dayRow, exerciseRow, programRow, slotRow } from '@/data/rows';
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { CATALOG_RELEASES } from '@/data/seed/catalog';
 import { toLocalIso } from '@/data/time';
-import { kg, MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
+import { kg, MAX_KG, MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
 import { planRoutineExercises, type RoutineExercisePlan } from '@/domain/routine-exercises';
 import { absoluteWeeks, relativeWeeks, waveReference } from '@/domain/routine-weights';
 
@@ -144,7 +144,11 @@ export function previewRoutineImport<R>(db: AppDatabase<R>, routine: ValidRoutin
 }
 
 export type RoutineImportErrorCode =
-  'unknownExercise' | 'missingStartWeight' | 'invalidStartWeight' | 'weeksTooLong';
+  | 'unknownExercise'
+  | 'missingStartWeight'
+  | 'invalidStartWeight'
+  | 'weeksTooLong'
+  | 'weeksOutOfRange';
 
 /** Whether the weeks text, and what a reexport without weights would make of it, fit the limit. */
 function fitsWeeks(text: string): boolean {
@@ -181,7 +185,9 @@ export interface RoutineImportOptions {
  * - `missingStartWeight`, with `slot`, when a cycle with a reference has no positive starting
  *   weight (zero and negatives count as missing);
  * - `weeksTooLong`, with `slot`, when the weeks to save, or their relative form (what exporting
- *   without weights writes), pass `MAX_WAVE_WEEKS_CHARS`.
+ *   without weights writes), pass `MAX_WAVE_WEEKS_CHARS`;
+ * - `weeksOutOfRange`, with `slot`, when a number of the weeks to save is not 0 and is not in
+ *   `[MIN_WAVE_VALUE, MAX_KG]` (after the rescale, or as it comes in a slot that is not a cycle).
  *
  * The kg of a `free` or `wave` slot is the one of the file (null when no weights travel); a
  * cycle takes its weeks from the starting weight and keeps that kg as it came.
@@ -212,6 +218,8 @@ export function importRoutine<R>(
       }
     }
     if (!fitsWeeks(weeks)) throw new RoutineImportError('weeksTooLong', index);
+    // The weeks to save are kg: a number past MAX_KG would not export again.
+    if (!weeksInRange(weeks, MAX_KG)) throw new RoutineImportError('weeksOutOfRange', index);
     return { start, weeks };
   });
 
