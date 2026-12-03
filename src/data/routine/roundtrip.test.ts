@@ -391,6 +391,13 @@ describe('weeks near the limit', () => {
   }
 
   it('imports and exports again, or refuses with a typed error and writes nothing', async () => {
+    // Both branches by construction: 498 segments of 7 characters, joined with a new line they fit
+    // (3983 characters); joined with "+" they also fit as typed, but not once written with " + ".
+    const segments = Array.from({ length: 498 }, () => '1x1@100');
+    const EXAMPLES: [[string, boolean, number, number]][] = [
+      [[segments.join('\n'), true, 0, 1]],
+      [[segments.join('+'), true, 0, 1]],
+    ];
     let imported = 0;
     let refused = 0;
     await assert(
@@ -440,7 +447,11 @@ describe('weeks near the limit', () => {
           }
         },
       ),
-      { numRuns: 25 },
+      {
+        // The examples count inside numRuns, so it adds them to keep 25 random runs.
+        numRuns: 25 + EXAMPLES.length,
+        examples: EXAMPLES,
+      },
     );
     expect(imported).toBeGreaterThan(0);
     expect(refused).toBeGreaterThan(0);
