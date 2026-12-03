@@ -24,6 +24,7 @@ import {
   startWeightLabel,
   type RoutineErrorCode,
 } from '@/i18n/routine';
+import { isContentUri } from '@/features/routine/intent';
 import { fill } from '@/i18n/target-message';
 import { Button } from '@/ui/Button';
 import { useThemeColors } from '@/ui/theme';
@@ -53,6 +54,8 @@ export interface ImportRoutineScreenProps {
 function yieldToUi(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
+
+const refuse = (): Promise<OpenResult> => Promise.resolve({ status: 'failed' });
 
 function initialValues(preview: RoutinePreview): Record<number, string> {
   const values: Record<number, string> = {};
@@ -165,7 +168,9 @@ export function ImportRoutineScreen({
 
   /** Reads a file that came by intent, with the helpers of the latest render. */
   const readArrived = useEffectEvent((target: string) => {
-    void run(() => open(() => files.readRoutineFile(target)));
+    // Only a file another app hands over is read; any other address fails without reading.
+    const read = isContentUri(target) ? files.readRoutineFile : refuse;
+    void run(() => open(() => read(target)));
   });
 
   // Once per file: the same key is not read again, also when the effects run twice.

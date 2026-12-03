@@ -541,6 +541,32 @@ describe('files that cannot be imported', () => {
       text.errors.unknownExercise,
     );
   });
+
+  it.each([
+    'file:///data/user/0/x/y.gymroutine',
+    'FILE:///sdcard/a.gymroutine',
+    'https://x.y/a.gymroutine',
+    '/data/x.gymroutine',
+    '',
+  ])('refuses %p without reading it', async (uri) => {
+    params.mockReturnValue({ uri });
+    opens(withWeights());
+    const before = state();
+    await renderScreen();
+    expect(await screen.findByText(text.errors.readFailed)).toBeTruthy();
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(read).not.toHaveBeenCalled();
+    expect(state()).toEqual(before);
+    expect(button(t.goHome)).toBeTruthy();
+  });
+
+  it('reads a content URI written in capitals', async () => {
+    params.mockReturnValue({ uri: 'CONTENT://x/a.gymroutine' });
+    opens(withWeights());
+    await renderScreen();
+    expect(await screen.findByText(t.weightsTitle)).toBeTruthy();
+    expect(read).toHaveBeenCalledWith('CONTENT://x/a.gymroutine');
+  });
 });
 
 describe('without a file from another app', () => {

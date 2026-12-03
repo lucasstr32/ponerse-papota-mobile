@@ -162,6 +162,11 @@ describe('readRoutineFile', () => {
     fs.__state.text = new Error('permission denied');
     expect(await readRoutineFile('content://x')).toEqual({ status: 'failed' });
   });
+
+  it.each(['file:///x', 'https://x'])('fails for %p without building a File', async (uri) => {
+    expect(await readRoutineFile(uri)).toEqual({ status: 'failed' });
+    expect(fs.__calls).toEqual([]);
+  });
 });
 
 describe('pickRoutineFile', () => {

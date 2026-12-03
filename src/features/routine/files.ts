@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import type { OpenResult } from '@/features/backup/files';
+import { isContentUri } from '@/features/routine/intent';
 
 export const ROUTINE_MIME = 'application/octet-stream';
 /** The largest routine file, in bytes. A bigger one is not read. */
@@ -66,8 +67,12 @@ async function readFile(file: File): Promise<OpenResult> {
   return { status: 'opened', text };
 }
 
-/** Reads the file behind a `content://` or `file://` URI. A file over the limit is not read. */
+/**
+ * Reads the file behind a `content:` URI; any other address fails without reading. A file over the
+ * limit is not read.
+ */
 export async function readRoutineFile(uri: string): Promise<OpenResult> {
+  if (!isContentUri(uri)) return { status: 'failed' };
   try {
     return await readFile(new File(uri));
   } catch (error) {

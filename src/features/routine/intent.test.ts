@@ -1,10 +1,28 @@
-import { routeForSystemPath } from '@/features/routine/intent';
+import { isContentUri, routeForSystemPath } from '@/features/routine/intent';
 
 function uriOf(route: string): string | null {
   const [path, query = ''] = route.split('?');
   expect(path).toBe('/import');
   return new URLSearchParams(query).get('uri');
 }
+
+describe('isContentUri', () => {
+  it.each(['content://a', 'CONTENT://media/1', 'Content:x'])('accepts %p', (value) => {
+    expect(isContentUri(value)).toBe(true);
+  });
+
+  it.each([
+    'file:///data/x',
+    'FILE:///x',
+    'https://x.y/a',
+    '/data/x',
+    '',
+    ' content://x',
+    'contentx://a',
+  ])('refuses %p', (value) => {
+    expect(isContentUri(value)).toBe(false);
+  });
+});
 
 describe('routeForSystemPath', () => {
   it.each([
@@ -38,6 +56,8 @@ describe('routeForSystemPath', () => {
     '/',
     '',
     'file:///data/user/0/x/y.gymroutine',
+    // The import screen is the one that refuses a `file:` address.
+    'gymtracker://import?uri=file%3A%2F%2F%2Fdata%2Fx.gymroutine',
   ])('leaves %p as it is', (path) => {
     expect(routeForSystemPath(path)).toBe(path);
   });
