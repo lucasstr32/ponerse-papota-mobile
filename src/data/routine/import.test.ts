@@ -623,10 +623,13 @@ describe('importRoutine', () => {
         refuse(withoutWeights('1x1@100 + 1x1@1000'), [100.25, 60, 40], 0, 'weeksOutOfRange');
       });
 
-      it('refuses relative weeks of a slot that is not a cycle when they pass the heaviest weight', () => {
+      it('keeps no weeks for a slot that is not a cycle when the routine has no weights', () => {
+        // A file from before this was the rule: relative weeks that pass the heaviest weight.
         const doc = withoutWeights('1x1@100');
-        doc.slots[1]!.weeks = '1x5@100\n1x5@2000';
-        refuse(doc, [100, 60, 40], 1, 'weeksOutOfRange');
+        doc.slots[1]!.weeks = '1x1@100 + 1x1@2000';
+        const { programId } = run(validatedRoutine(doc), { startKg: [100, 60, 40] });
+        expect(slotsOf(programId)[1]!.weeks).toBe('');
+        expect(slotsOf(programId)[0]!.weeks).toBe('1x1@100');
       });
 
       it('imports numbers at the heaviest weight, kg and %', () => {

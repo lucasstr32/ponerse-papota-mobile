@@ -210,7 +210,9 @@ export function importRoutine<R>(
       throw new RoutineImportError('missingStartWeight', index);
     }
 
-    let weeks = slot.weeks;
+    // Without weights, the weeks of a slot that is not a cycle are not the author's to bring: a
+    // file written before this was the rule can carry some, and they are not kept.
+    let weeks = slot.mode === 'wave' || routine.weights ? slot.weeks : '';
     if (slot.mode === 'wave') {
       const reference = waveReference(weeks);
       if (reference !== null && start !== null && !(routine.weights && start === reference)) {
