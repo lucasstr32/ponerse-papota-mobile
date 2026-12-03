@@ -365,6 +365,7 @@ describe('importing', () => {
     });
     await press(t.importButton);
     expect(await screen.findByText(text.errors.failed)).toBeTruthy();
+    expect(screen.getByText(t.weightsTitle)).toBeTruthy();
   });
 
   it('reports an unexpected failure and writes nothing', async () => {
@@ -377,6 +378,20 @@ describe('importing', () => {
     await press(t.importButton);
     expect(await screen.findByText(text.errors.failed)).toBeTruthy();
     expect(state()).toEqual(before);
+    // The review stays, with the weights typed, so the import can be tried again.
+    expect(screen.getByText(t.weightsTitle)).toBeTruthy();
+    expect(field(0).props.value).toBe('80');
+    const status = screen.getByTestId('import-status');
+    expect(status).toHaveTextContent(text.errors.failed);
+    expect(status.props.accessibilityRole).toBe('alert');
+    expect(button(t.importButton)).toBeEnabled();
+    const ready = fill(t.ready, { name: 'Programa' });
+    expect(announce.mock.calls.filter(([said]) => said === ready)).toHaveLength(1);
+
+    importMock.mockImplementation(actualImport);
+    await press(t.importButton);
+    expect(await screen.findByText(fill(t.doneActive, { name: 'Programa' }))).toBeTruthy();
+    expect(testDb.db.select().from(programs).all()).toHaveLength(1);
   });
 });
 

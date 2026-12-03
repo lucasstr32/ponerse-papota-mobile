@@ -232,7 +232,10 @@ export function ImportRoutineScreen({
             return 'review';
           }
         }
-        throw cause;
+        if (__DEV__) console.warn('[routine]', cause);
+        // Anything else keeps the review and the weights typed, so the import can be tried again.
+        setError(routineErrorText('failed'));
+        return 'review';
       }
       if (__DEV__) {
         console.info('[routine]', {
