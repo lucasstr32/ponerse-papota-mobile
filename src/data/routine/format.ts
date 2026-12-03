@@ -13,6 +13,7 @@ import {
   exerciseId,
   increment,
   kg,
+  MAX_BLOCK_WEEKS,
   MAX_KG,
   MAX_LABEL_CHARS,
   MAX_NAME_CHARS,
@@ -28,7 +29,7 @@ import {
   waveWeeksText,
   weeks,
 } from '@/data/validation';
-import { waveReference } from '@/domain/routine-weights';
+import { relativeWeeks, waveReference } from '@/domain/routine-weights';
 import { parseWeeks } from '@/domain/weeks';
 
 export const ROUTINE_FORMAT = 'gymtracker-routine';
@@ -60,6 +61,11 @@ export function weeksInRange(text: string, max: number): boolean {
     });
 }
 
+/** Whether the weeks text, and what a reexport without weights would make of it, fit the limit. */
+export function fitsWeeks(text: string): boolean {
+  return text.length <= MAX_WAVE_WEEKS_CHARS && relativeWeeks(text).length <= MAX_WAVE_WEEKS_CHARS;
+}
+
 const name = z.string().min(1).max(MAX_NAME_CHARS);
 const ref = z.string().min(1).max(MAX_LABEL_CHARS);
 const label = rirLabel.max(MAX_LABEL_CHARS);
@@ -75,8 +81,8 @@ const routineShape = z.strictObject({
       z.strictObject({
         name,
         weeks,
-        deloadWeek: boundedInt(0, 11).nullable(),
-        rirByWeek: z.array(label).max(12),
+        deloadWeek: boundedInt(0, MAX_BLOCK_WEEKS - 1).nullable(),
+        rirByWeek: z.array(label).max(MAX_BLOCK_WEEKS),
       }),
     )
     .max(1),

@@ -2,12 +2,17 @@ import { eq } from 'drizzle-orm';
 
 import type { AppDatabase } from '@/data/db';
 import type { ProgressionMode } from '@/data/enums';
-import { shareableVideoUrl, type ValidRoutine, weeksInRange } from '@/data/routine/format';
+import {
+  fitsWeeks,
+  shareableVideoUrl,
+  type ValidRoutine,
+  weeksInRange,
+} from '@/data/routine/format';
 import { blockRow, dayRow, exerciseRow, programRow, slotRow } from '@/data/rows';
 import { blocks, days, exercises, programs, slots } from '@/data/schema';
 import { CATALOG_RELEASES } from '@/data/seed/catalog';
 import { toLocalIso } from '@/data/time';
-import { kg, MAX_KG, MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
+import { kg, MAX_KG } from '@/data/validation';
 import { planRoutineExercises, type RoutineExercisePlan } from '@/domain/routine-exercises';
 import { absoluteWeeks, relativeWeeks, waveReference } from '@/domain/routine-weights';
 
@@ -149,11 +154,6 @@ export type RoutineImportErrorCode =
   | 'invalidStartWeight'
   | 'weeksTooLong'
   | 'weeksOutOfRange';
-
-/** Whether the weeks text, and what a reexport without weights would make of it, fit the limit. */
-function fitsWeeks(text: string): boolean {
-  return text.length <= MAX_WAVE_WEEKS_CHARS && relativeWeeks(text).length <= MAX_WAVE_WEEKS_CHARS;
-}
 
 export class RoutineImportError extends Error {
   /** `slot` is the index in the file of the slot a starting weight or weeks come from, if any. */

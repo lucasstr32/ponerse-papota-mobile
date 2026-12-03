@@ -12,7 +12,7 @@ function maxTwoDecimals(value: number): boolean {
   return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
 }
 
-/** The most characters of a name (program, block, day or exercise), for the editor and the files that bring plans in. */
+/** The most characters of a name (program, block, day or exercise), in the editor and in files. */
 export const MAX_NAME_CHARS = 100;
 /** The most characters of a short label (day reference, superset group, RIR), same use. */
 export const MAX_LABEL_CHARS = 40;
@@ -48,7 +48,9 @@ export function boundedInt(min: number, max: number) {
 
 export const sets = boundedInt(1, 20);
 export const reps = boundedInt(1, 999);
-export const weeks = boundedInt(1, 12);
+/** The most weeks a block can have. */
+export const MAX_BLOCK_WEEKS = 12;
+export const weeks = boundedInt(1, MAX_BLOCK_WEEKS);
 
 /**
  * The longest weekly wave text of a slot, in characters. A block has at most 12 weeks (`weeks`);
