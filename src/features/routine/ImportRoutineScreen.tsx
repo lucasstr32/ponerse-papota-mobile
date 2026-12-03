@@ -17,6 +17,7 @@ import { MAX_KG } from '@/data/validation';
 import { formatDecimal } from '@/domain/num';
 import type { OpenResult } from '@/features/backup/files';
 import { pickRoutineFile, readRoutineFile } from '@/features/routine/files';
+import { isContentUri } from '@/features/routine/intent';
 import { strings } from '@/i18n';
 import {
   parseStartKg,
@@ -25,7 +26,6 @@ import {
   startWeightLabel,
   type RoutineErrorCode,
 } from '@/i18n/routine';
-import { isContentUri } from '@/features/routine/intent';
 import { fill } from '@/i18n/target-message';
 import { Button } from '@/ui/Button';
 import { useThemeColors } from '@/ui/theme';
@@ -217,7 +217,9 @@ export function ImportRoutineScreen({
             fail('unknownExercise');
             return 'review';
           }
-          if (item && cause.slot !== null) {
+          // The field of the weights only explains a cycle; any other slot has none to blame.
+          const weeksCode = cause.code === 'weeksTooLong' || cause.code === 'weeksOutOfRange';
+          if (item && cause.slot !== null && (!weeksCode || slot?.mode === 'wave')) {
             const message =
               cause.code === 'invalidStartWeight'
                 ? fill(t.invalidKg, describe(item))

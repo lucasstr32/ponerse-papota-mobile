@@ -347,17 +347,35 @@ describe('importing', () => {
   });
 
   it.each([
-    ['invalidStartWeight', fill(t.invalidKg, { exercise: 'Press banca', day: 'Torso' })],
-    ['missingStartWeight', fill(t.required, { exercise: 'Press banca', day: 'Torso' })],
-    ['weeksOutOfRange', fill(t.weeksOutOfRangeField, { max: MAX_KG })],
-  ] as const)('shows %s in the field of its slot', async (code, message) => {
+    ['invalidStartWeight', 1, fill(t.invalidKg, { exercise: 'Press banca', day: 'Torso' })],
+    ['missingStartWeight', 1, fill(t.required, { exercise: 'Press banca', day: 'Torso' })],
+    ['weeksOutOfRange', 0, fill(t.weeksOutOfRangeField, { max: MAX_KG })],
+    ['weeksTooLong', 0, t.weeksTooLongField],
+  ] as const)('shows %s in the field of its slot', async (code, slot, message) => {
     await review(withoutWeights());
     await type(0, '80');
     importMock.mockImplementation(() => {
-      throw new RoutineImportError(code, 1);
+      throw new RoutineImportError(code, slot);
     });
     await press(t.importButton);
     expect((await screen.findAllByText(message)).length).toBeGreaterThan(0);
+  });
+
+  it('does not blame the weight for weeks that are too long in a slot that is not a cycle', async () => {
+    // Short as written, but relative to its first weight (1) the text passes the limit.
+    const long = `1x1@1${' + 1x1@5'.repeat(450)}`;
+    await review(
+      withWeights((doc) => {
+        doc.slots[1]!.weeks = long;
+      }),
+    );
+    await type(0, '80');
+    await press(t.importButton);
+    expect(
+      await screen.findByText(fill(text.errors.weeksTooLongImport, { exercise: 'Press banca' })),
+    ).toBeTruthy();
+    expect(screen.queryByText(t.weeksTooLongField)).toBeNull();
+    expect(screen.queryByText(fill(t.weeksOutOfRangeField, { max: MAX_KG }))).toBeNull();
   });
 
   it('names the exercise by its name when a slot without a field has weeks too long', async () => {
