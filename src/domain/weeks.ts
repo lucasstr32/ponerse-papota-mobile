@@ -25,12 +25,17 @@ function normalizeReps(raw: string): string {
   return formatRepTarget(Number(m[1]), Number(m[2]));
 }
 
+/** The raw segment matches of one line, in the lowercase the parser reads. */
+export function segmentMatches(line: string): RegExpExecArray[] {
+  return [...line.toLowerCase().matchAll(SEGMENT)];
+}
+
 /** Parses the weekly wave text: one week per line, segments joined by "+". */
 export function parseWeeks(text: string): WaveWeek[] {
   const weeks: WaveWeek[] = [];
   for (const line of text.split(/\r?\n/)) {
     const segments: WaveSegment[] = [];
-    for (const m of line.toLowerCase().matchAll(SEGMENT)) {
+    for (const m of segmentMatches(line)) {
       const sets = Number(m[1]);
       if (sets === 0 || sets >= 1000) continue;
       const rawKg = m[3] ?? '';

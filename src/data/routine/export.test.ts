@@ -282,12 +282,32 @@ describe('exportRoutine without weights', () => {
     const doc = exportRoutine(testDb.db, programId, { includeWeights: false });
     expect(doc.slots.some((s) => s.kg !== null)).toBe(false);
   });
+
+  it('carries no weeks for a slot that is not a cycle', () => {
+    testDb.db
+      .update(slots)
+      .set({ mode: 'range', weeks: '4x6@75\n4x5@80' })
+      .where(eq(slots.uid, 'id7'))
+      .run();
+    const cycles = testDb.db
+      .select()
+      .from(slots)
+      .all()
+      .filter((slot) => slot.mode === 'wave').length;
+    const withWeeks = (includeWeights: boolean) =>
+      exportRoutine(testDb.db, programId, { includeWeights }).slots.filter((s) => s.weeks !== '');
+
+    expect(withWeeks(false)).toHaveLength(cycles);
+    expect(withWeeks(false).every((s) => s.mode === 'wave')).toBe(true);
+    // With weights nothing changes: the text of the slot travels as it is.
+    expect(withWeeks(true)).toHaveLength(cycles + 1);
+  });
 });
 
 describe('exportRoutine with weeks past the limit', () => {
   /** The table has no limit on `weeks`: a copy or a rewrite can leave a longer text. */
   function setWeeks(weeks: string): void {
-    testDb.db.update(slots).set({ weeks }).where(eq(slots.uid, 'id7')).run();
+    testDb.db.update(slots).set({ weeks }).where(eq(slots.uid, 'id4')).run();
   }
 
   function refused(includeWeights: boolean): unknown {

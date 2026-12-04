@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { MAX_BLOCK_WEEKS } from '@/domain/plan-edit';
+
 /** ISO 8601 date and time with a numeric offset. `Z` is rejected: local time is what counts. */
 export const localDateTime = z.iso
   .datetime({ offset: true, precision: 3 })
@@ -12,7 +14,7 @@ function maxTwoDecimals(value: number): boolean {
   return Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
 }
 
-/** The most characters of a name (program, block, day or exercise), for the editor and the files that bring plans in. */
+/** The most characters of a name (program, block, day or exercise), in the editor and in files. */
 export const MAX_NAME_CHARS = 100;
 /** The most characters of a short label (day reference, superset group, RIR), same use. */
 export const MAX_LABEL_CHARS = 40;
@@ -28,19 +30,14 @@ export const MAX_ROUTINE_SLOTS = 300;
 /** The most kg a weight can hold. */
 export const MAX_KG = 1000;
 
+/** The issue of a number with more than 2 decimals; `code` is what the editor reports. */
+const twoDecimals = { message: 'At most 2 decimals', params: { code: 'maxTwoDecimals' } };
+
 /** kg of weight; negative means assistance. At most 2 decimals. */
-export const kg = z
-  .number()
-  .min(-200)
-  .max(MAX_KG)
-  .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
+export const kg = z.number().min(-200).max(MAX_KG).refine(maxTwoDecimals, twoDecimals);
 
 /** Plate or step increment in kg. At most 2 decimals. */
-export const increment = z
-  .number()
-  .min(0)
-  .max(50)
-  .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
+export const increment = z.number().min(0).max(50).refine(maxTwoDecimals, twoDecimals);
 
 export function boundedInt(min: number, max: number) {
   return z.number().int().min(min).max(max);
@@ -48,7 +45,8 @@ export function boundedInt(min: number, max: number) {
 
 export const sets = boundedInt(1, 20);
 export const reps = boundedInt(1, 999);
-export const weeks = boundedInt(1, 12);
+export { MAX_BLOCK_WEEKS };
+export const weeks = boundedInt(1, MAX_BLOCK_WEEKS);
 
 /**
  * The longest weekly wave text of a slot, in characters. A block has at most 12 weeks (`weeks`);

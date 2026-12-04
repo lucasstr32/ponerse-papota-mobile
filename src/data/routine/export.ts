@@ -55,7 +55,8 @@ export function currentBlock<T extends { id: string; startAt: string }>(
  * The routine of a program as a document: its current block, days, slots and the own exercises
  * the slots use. Every field is copied by name, so nothing else of a row can travel: no history,
  * dates, ids of the plan, offsets, resets or reference maxes. Without `includeWeights` every kg
- * is null and the weeks of a cycle are relative to its first weight. It throws a
+ * is null, the weeks of a cycle are relative to its first weight and the other slots carry no
+ * weeks. It throws a
  * `RoutineExportError`:
  * - `notFound` if the program does not exist;
  * - `noDays` if it has no days, because a program without days cannot be shared;
@@ -129,7 +130,7 @@ export function exportRoutine<R>(
     supersetGroup: slot.supersetGroup,
     rirTarget: slot.rirTarget,
     note: slot.note,
-    weeks: includeWeights ? slot.weeks : relativeWeeks(slot.weeks),
+    weeks: includeWeights ? slot.weeks : slot.mode === 'wave' ? relativeWeeks(slot.weeks) : '',
     autoDeload: slot.autoDeload,
   }));
   if (outSlots.some((slot) => slot.weeks.length > MAX_WAVE_WEEKS_CHARS)) {
