@@ -136,6 +136,7 @@ describe('editing the plan with a session in progress', () => {
       () => moveDay(db, day.id, 3),
       () => renameDay(db, day.id, { name: 'Otro nombre', weekday: null }),
       () => duplicateDay(db, day.id, { name: 'Copia', newId }),
+      () => addDay(db, fixture.programId, { name: 'Día nuevo', weekday: null }, { newId }),
       () =>
         saveBlock(
           db,
