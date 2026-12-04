@@ -137,7 +137,8 @@ describe('addSlot', () => {
     const options = { newId: counterIds('n') };
     const day = plan().days[0]!.id;
     const total = () => plan().days.reduce((sum, d) => sum + d.slots.length, 0);
-    while (total() < MAX_ROUTINE_SLOTS) addSlot(db, day, input({ exerciseId: 'sq' }), options);
+    const missing = MAX_ROUTINE_SLOTS - total();
+    for (let i = 0; i < missing; i += 1) addSlot(db, day, input({ exerciseId: 'sq' }), options);
     expect(total()).toBe(MAX_ROUTINE_SLOTS);
     expect(() => addSlot(db, day, input({ exerciseId: 'sq' }), options)).toThrow(
       expect.objectContaining({ code: 'tooManySlots' }),
@@ -336,7 +337,8 @@ describe('moveSlot, duplicateSlot and deleteSlot', () => {
     const options = { newId: counterIds('n') };
     const day = plan().days[0]!.id;
     const total = () => plan().days.reduce((sum, d) => sum + d.slots.length, 0);
-    while (total() < MAX_ROUTINE_SLOTS) addSlot(db, day, input({ exerciseId: 'sq' }), options);
+    const missing = MAX_ROUTINE_SLOTS - total();
+    for (let i = 0; i < missing; i += 1) addSlot(db, day, input({ exerciseId: 'sq' }), options);
     expect(() => duplicateSlot(db, squatSlot().uid, options)).toThrow(
       expect.objectContaining({ code: 'tooManySlots' }),
     );
