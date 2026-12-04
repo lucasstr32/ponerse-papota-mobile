@@ -18,6 +18,7 @@ import {
   sets,
   weeks,
 } from '@/data/validation';
+import { savedProgression } from '@/domain/plan-edit';
 import { checkWeeks } from '@/domain/weeks-check';
 import { formatWeeks, parseWeeks } from '@/domain/weeks';
 
@@ -113,15 +114,9 @@ export type DayInput = z.output<typeof dayInput>;
 export type BlockInput = z.output<typeof blockInput>;
 export type SlotInput = z.output<typeof slotInput>;
 
-/**
- * What a slot is saved as: a cycle keeps its weeks rewritten the way the editor writes them (point
- * decimals, one line per week) and no kg of its own; any other mode keeps no weeks text.
- */
+/** What a slot is saved as; the progression fields are those of `savedProgression`. */
 export function normalizeSlot(input: SlotInput): SlotInput {
-  if (input.mode === 'wave') {
-    return { ...input, kg: null, weeks: formatWeeks(parseWeeks(input.weeks)) };
-  }
-  return { ...input, weeks: '' };
+  return { ...input, ...savedProgression(input) };
 }
 
 export type Validated<T> = { ok: true; value: T } | { ok: false; issues: PlanEditIssue[] };
