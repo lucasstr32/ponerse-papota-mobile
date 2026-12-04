@@ -12,8 +12,10 @@ export interface ProgressionFields {
   weeks: string;
 }
 
-/** The progression fields as a slot is saved: a cycle keeps its weeks rewritten (point decimals,
- * one line per week) and no kg of its own; any other mode keeps its kg and no weeks text. */
+/**
+ * The progression fields as a slot is saved: a cycle keeps its weeks rewritten (point decimals,
+ * one line per week) and no kg of its own; any other mode keeps its kg and no weeks text.
+ */
 export function savedProgression(fields: ProgressionFields): ProgressionFields {
   const { exerciseId, mode, kg, weeks } = fields;
   return mode === 'wave'
@@ -32,7 +34,9 @@ export function resetsProgression(before: ProgressionFields, after: ProgressionF
   return a.exerciseId !== b.exerciseId || a.mode !== b.mode || a.kg !== b.kg || a.weeks !== b.weeks;
 }
 
-/** A copy of `items` with the element at `from` moved to `to`. Out of bounds throws `RangeError`. */
+/**
+ * A copy of `items` with the element at `from` moved to `to`. Out of bounds throws `RangeError`.
+ */
 export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
   const inside = (i: number) => Number.isInteger(i) && i >= 0 && i < items.length;
   if (!inside(from) || !inside(to)) throw new RangeError('The position is out of bounds');

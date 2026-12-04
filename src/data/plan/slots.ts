@@ -87,9 +87,9 @@ export function addSlot<R>(
 
 /**
  * Saves the fields of a slot. If the exercise, mode, kg or weeks change (compared as
- * `savedProgression` leaves them), the progression restarts: `resetAt` is now and `offsetKg` goes back to 0, and the
- * result says so. An archived exercise can stay; changing to one that is archived or missing is
- * `exerciseUnavailable`.
+ * `savedProgression` leaves them), the progression restarts: `resetAt` is now and `offsetKg` goes
+ * back to 0, and the result says so. An archived exercise can stay; changing to one that is
+ * archived or missing is `exerciseUnavailable`.
  */
 export function updateSlot<R>(
   db: AppDatabase<R>,
