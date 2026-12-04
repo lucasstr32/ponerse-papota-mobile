@@ -141,7 +141,8 @@ export function moveSlot<R>(db: AppDatabase<R>, uid: string, toIndex: number): v
 
 /**
  * Copies a slot right after the original, under a new uid, with no offset and no reset.
- * `tooManySlots` at 300 in the program.
+ * `tooManySlots` at 300 in the program. The copy keeps the exercise even if it is archived, as
+ * saving the original unchanged would.
  */
 export function duplicateSlot<R>(
   db: AppDatabase<R>,

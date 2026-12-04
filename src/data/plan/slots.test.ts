@@ -281,6 +281,15 @@ describe('moveSlot, duplicateSlot and deleteSlot', () => {
     expect(dayPositions(0)).toEqual(day.slots.map((_, i) => i));
   });
 
+  it('copies a slot whose exercise is archived', () => {
+    const original = squatSlot();
+    db.update(exercises).set({ archived: true }).where(eq(exercises.id, 'sq')).run();
+    const { uid } = duplicateSlot(db, original.uid, { newId: counterIds('n') });
+    expect(db.select().from(slots).where(eq(slots.uid, uid)).get()).toMatchObject({
+      exerciseId: 'sq',
+    });
+  });
+
   it('refuses a copy at 300 slots', () => {
     const options = { newId: counterIds('n') };
     const day = plan().days[0]!.id;

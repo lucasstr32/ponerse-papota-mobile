@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { addDay, deleteDay, duplicateDay, moveDay, renameDay } from '@/data/plan/days';
 import { counterIds, planDb, type PlanDatabase } from '@/data/plan/plan.fixtures';
 import { readProgramPlan } from '@/data/plan/read';
-import { days, slots } from '@/data/schema';
+import { days, exercises, slots } from '@/data/schema';
 import { dumpTables } from '@/data/test-db.fixtures';
 import { MAX_ROUTINE_DAYS, MAX_ROUTINE_SLOTS } from '@/data/validation';
 
@@ -132,6 +132,17 @@ describe('duplicateDay', () => {
       expect(rest).toEqual(base);
     }
     expect(first.slots.every((s) => s.offsetKg === 7.5)).toBe(true);
+  });
+
+  it('copies a day that uses an archived exercise', () => {
+    const original = plan().days[0]!;
+    db.update(exercises).set({ archived: true }).where(eq(exercises.id, 'sq')).run();
+    const { dayId } = duplicateDay(db, original.id, { name: 'Copia', newId: counterIds('n') });
+    const copy = plan().days.find((day) => day.id === dayId)!;
+    expect(copy.slots.map((slot) => slot.exerciseId)).toEqual(
+      original.slots.map((slot) => slot.exerciseId),
+    );
+    expect(copy.slots.some((slot) => slot.exerciseId === 'sq')).toBe(true);
   });
 
   it('refuses a 31st day', () => {

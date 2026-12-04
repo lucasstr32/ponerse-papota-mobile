@@ -106,7 +106,8 @@ export function moveDay<R>(db: AppDatabase<R>, dayId: string, toIndex: number): 
 /**
  * Copies a day right after the original, with the name the caller gives, no weekday and its slots
  * under new uids, with no offset and no reset. `tooManyDays` or `tooManySlots` if the copy passes
- * the limits of a program.
+ * the limits of a program. The copy keeps the exercises even if one is archived, as saving the
+ * original unchanged would.
  */
 export function duplicateDay<R>(
   db: AppDatabase<R>,
