@@ -39,7 +39,13 @@ export const esAR = {
       nameTooLong: 'Hasta {max} caracteres.',
       gone: 'Esa rutina ya no existe.',
       saveFailed: 'No se pudo guardar. Probá de nuevo.',
+      rirEmpty: 'Escribí el RIR de la semana {n}.',
+      labelTooLong: 'Hasta {max} caracteres.',
+      tooManyDays: 'La rutina ya tiene el máximo de {max} días.',
+      tooManySlots: 'La copia pasaría el máximo de {max} ejercicios de la rutina.',
     },
+    copySuffix: ' (copia)',
+    weekdaysShort: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
     weekdays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
   },
   startup: {
