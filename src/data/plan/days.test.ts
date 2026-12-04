@@ -185,3 +185,51 @@ describe('deleteDay', () => {
     expect(() => deleteDay(db, 'nope')).toThrow(expect.objectContaining({ code: 'notFound' }));
   });
 });
+
+describe('with gaps in the positions', () => {
+  /** The four days of the program, numbered 2, 5, 9 and 14 as a restored copy can leave them. */
+  function spreadDays(): string[] {
+    const ids = plan().days.map((day) => day.id);
+    ids.forEach((id, i) => {
+      db.update(days)
+        .set({ position: [2, 5, 9, 14][i]! })
+        .where(eq(days.id, id))
+        .run();
+    });
+    return ids;
+  }
+  const order = () => plan().days.map((day) => day.id);
+
+  it('addDay adds the day last and numbers the days 0..n-1', () => {
+    const ids = spreadDays();
+    const { dayId } = addDay(
+      db,
+      fixture.programId,
+      { name: 'Brazos', weekday: null },
+      { newId: counterIds('n') },
+    );
+    expect(order()).toEqual([...ids, dayId]);
+    expect(positions()).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('duplicateDay puts the copy right after the original and numbers the days 0..n-1', () => {
+    const [a, b, c, d] = spreadDays();
+    const { dayId } = duplicateDay(db, b!, { name: 'Copia', newId: counterIds('n') });
+    expect(order()).toEqual([a, b, dayId, c, d]);
+    expect(positions()).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('moveDay moves the day and numbers the days 0..n-1', () => {
+    const [a, b, c, d] = spreadDays();
+    moveDay(db, d!, 0);
+    expect(order()).toEqual([d, a, b, c]);
+    expect(positions()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('deleteDay closes the gap and numbers the days 0..n-1', () => {
+    const [a, b, c, d] = spreadDays();
+    deleteDay(db, b!);
+    expect(order()).toEqual([a, c, d]);
+    expect(positions()).toEqual([0, 1, 2]);
+  });
+});

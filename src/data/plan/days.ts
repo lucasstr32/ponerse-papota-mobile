@@ -53,7 +53,10 @@ function requireDay<R>(db: AppDatabase<R>, dayId: string) {
   return day;
 }
 
-/** Adds a day at the end. `tooManyDays` at 30; `invalid` before writing if the input is not valid. */
+/**
+ * Adds a day last and numbers the days of the program 0..n-1 (a restored copy may leave gaps).
+ * `tooManyDays` at 30; `invalid` before writing if the input is not valid.
+ */
 export function addDay<R>(
   db: AppDatabase<R>,
   programId: string,
@@ -71,6 +74,7 @@ export function addDay<R>(
     tx.insert(days)
       .values(dayRow.parse({ id: dayId, programId, ...value, position: existing.length }))
       .run();
+    writeDayOrder(tx, programId, [...existing.map((row) => row.id), dayId]);
     return { dayId };
   });
 }
