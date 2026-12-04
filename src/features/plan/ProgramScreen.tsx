@@ -4,9 +4,13 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase, type AppDatabase } from '@/data/db';
+import { newId as createId } from '@/data/ids';
+import { addDay, renameDay } from '@/data/plan/days';
+import { PlanEditError } from '@/data/plan/inputs';
 import { readProgramPlan, type ProgramPlan } from '@/data/plan/read';
+import { DayForm } from '@/features/plan/DayForm';
 import { strings } from '@/i18n';
-import { blockLines, weekdayName } from '@/i18n/plan';
+import { blockLines, planErrorText, weekdayName } from '@/i18n/plan';
 import { fill } from '@/i18n/target-message';
 import { Button } from '@/ui/Button';
 import { useThemeColors } from '@/ui/theme';
@@ -16,18 +20,33 @@ const text = strings.plan;
 export interface ProgramScreenProps {
   /** The app database, already started behind the gate. */
   database?: () => Promise<AppDatabase<unknown>>;
+  now?: () => Date;
+  newId?: () => string;
 }
 
 type State =
   { status: 'loading' } | { status: 'failed' } | { status: 'ready'; plan: ProgramPlan | null };
 
+interface Message {
+  text: string;
+  error: boolean;
+}
+
 /** A routine with its block and its days. */
 export function ProgramScreen({
   database = startDatabase as () => Promise<AppDatabase<unknown>>,
+  newId = createId,
 }: ProgramScreenProps) {
   const colors = useThemeColors();
   const { programId } = useLocalSearchParams<{ programId: string }>();
   const [state, setState] = useState<State>({ status: 'loading' });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<Message | null>(null);
+  // The day whose options are open, and the form that is open, if any: one panel at a time.
+  const [optionsId, setOptionsId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ kind: 'add' } | { kind: 'edit'; dayId: string } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const running = useRef(false);
 
   // The provider of the latest render, read on focus without refreshing on every render.
   const latestDatabase = useRef(database);
@@ -52,6 +71,42 @@ export function ProgramScreen({
       void refresh();
     }, [refresh]),
   );
+
+  /** Runs one edit at a time; a failure of the input goes under the field, the rest in a message. */
+  async function edit(action: (db: AppDatabase<unknown>) => string | void) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const db = await database();
+      const done = action(db);
+      setForm(null);
+      setFormError(null);
+      await refresh();
+      if (done) setMessage({ text: done, error: false });
+    } catch (error) {
+      if (__DEV__) console.warn('[plan]', error);
+      const onField = error instanceof PlanEditError && error.code === 'invalid';
+      if (onField && form !== null) setFormError(planErrorText(error));
+      else setMessage({ text: planErrorText(error), error: true });
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  function openForm(next: NonNullable<typeof form>) {
+    setOptionsId(null);
+    setForm(next);
+    setFormError(null);
+    setMessage(null);
+  }
+
+  function toggleOptions(id: string) {
+    setForm(null);
+    setOptionsId((current) => (current === id ? null : id));
+  }
 
   const back = <Button variant="plain" label={text.back} onPress={() => router.back()} />;
 
@@ -118,10 +173,72 @@ export function ProgramScreen({
                 <Text style={{ color: colors.muted }}>
                   {fill(text.exercises, { count: day.slots.length })}
                 </Text>
+                <Button
+                  label={fill(text.dayOptions, { name: day.name })}
+                  variant="plain"
+                  expanded={optionsId === day.id}
+                  onPress={() => toggleOptions(day.id)}
+                  disabled={busy}
+                />
+                {form?.kind === 'edit' && form.dayId === day.id ? (
+                  <DayForm
+                    initialName={day.name}
+                    initialWeekday={day.weekday}
+                    busy={busy}
+                    error={formError}
+                    onSave={(input) =>
+                      void edit((db) => {
+                        renameDay(db, day.id, input);
+                        return text.dayUpdated;
+                      })
+                    }
+                    onCancel={() => setForm(null)}
+                  />
+                ) : optionsId === day.id ? (
+                  <View style={styles.section}>
+                    <Button
+                      label={fill(text.editDay, { name: day.name })}
+                      variant="plain"
+                      onPress={() => openForm({ kind: 'edit', dayId: day.id })}
+                      disabled={busy}
+                    />
+                  </View>
+                ) : null}
               </View>
             ))
           )}
+
+          {form?.kind === 'add' ? (
+            <DayForm
+              initialName={fill(text.defaultDayName, { n: plan.days.length + 1 })}
+              initialWeekday={null}
+              busy={busy}
+              error={formError}
+              onSave={(input) =>
+                void edit((db) => {
+                  addDay(db, plan.program.id, input, { newId });
+                  return text.dayAdded;
+                })
+              }
+              onCancel={() => setForm(null)}
+            />
+          ) : (
+            <Button
+              label={text.addDay}
+              variant="plain"
+              onPress={() => openForm({ kind: 'add' })}
+              disabled={busy}
+            />
+          )}
         </View>
+
+        <Text
+          accessibilityLiveRegion="polite"
+          accessibilityRole={message?.error ? 'alert' : undefined}
+          style={{ color: message?.error ? colors.danger : colors.text }}
+        >
+          {message?.text ?? ''}
+        </Text>
 
         {back}
       </ScrollView>

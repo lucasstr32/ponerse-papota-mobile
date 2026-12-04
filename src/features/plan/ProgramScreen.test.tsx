@@ -1,14 +1,29 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { Alert } from 'react-native';
 
+import { addDay } from '@/data/plan/days';
+import { PlanEditError } from '@/data/plan/inputs';
 import { blocks, days, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
-import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import {
+  applyMigrations,
+  createTestDatabase,
+  dumpTables,
+  type TestDatabase,
+} from '@/data/test-db.fixtures';
 import { ProgramScreen } from '@/features/plan/ProgramScreen';
 import { strings } from '@/i18n';
+import { fill } from '@/i18n/target-message';
 
 jest.mock('@/data/db', () => ({ startDatabase: jest.fn() }));
+jest.mock('@/data/plan/days', () => {
+  const actual = jest.requireActual<typeof import('@/data/plan/days')>('@/data/plan/days');
+  return { ...actual, addDay: jest.fn(actual.addDay) };
+});
+const actualAddDay =
+  jest.requireActual<typeof import('@/data/plan/days')>('@/data/plan/days').addDay;
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
@@ -31,10 +46,14 @@ beforeEach(async () => {
   seedStarterProgram(testDb.db, { now: NOW, newId: () => `seed${++counter}` });
   (useLocalSearchParams as jest.Mock).mockReturnValue({ programId: programId() });
   (router.back as jest.Mock).mockClear();
+  (addDay as jest.Mock).mockReset();
+  (addDay as jest.Mock).mockImplementation(actualAddDay);
+  jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
+  expect(Alert.alert).not.toHaveBeenCalled();
   testDb.close();
   jest.restoreAllMocks();
 });
@@ -43,8 +62,33 @@ function programId(): string {
   return testDb.db.select({ id: programs.id }).from(programs).get()?.id ?? 'none';
 }
 
+let ids = 0;
+
 function renderScreen() {
-  return render(<ProgramScreen database={() => Promise.resolve(testDb.db as never)} />);
+  return render(
+    <ProgramScreen
+      database={() => Promise.resolve(testDb.db as never)}
+      now={() => NOW}
+      newId={() => `new${String(++ids).padStart(6, '0')}`}
+    />,
+  );
+}
+
+function button(name: string) {
+  return screen.getByRole('button', { name });
+}
+
+async function press(name: string) {
+  await fireEvent.press(button(name));
+}
+
+/** The days of the seeded program, in order. */
+function dayRows() {
+  return testDb.db
+    .select()
+    .from(days)
+    .all()
+    .sort((a, b) => a.position - b.position);
 }
 
 it('shows the name, the block and the days in order', async () => {
@@ -87,4 +131,70 @@ it('says the program is gone and goes back', async () => {
 it('says so when the database fails', async () => {
   await render(<ProgramScreen database={() => Promise.reject(new Error('no database'))} />);
   expect(await screen.findByRole('alert', { name: text.loadFailed })).toBeTruthy();
+});
+
+describe('adding and editing days', () => {
+  const nameField = () => screen.getByLabelText(text.dayNameLabel);
+
+  it('adds a day last, with the proposed name and the chosen weekday', async () => {
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    await press(text.addDay);
+    expect(nameField().props.value).toBe('Día 5');
+    expect(screen.getByRole('radio', { name: 'Sin día', checked: true })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('radio', { name: 'Sábado' }));
+    await press(text.save);
+    expect(await screen.findByText(text.dayAdded)).toBeTruthy();
+    const rows = dayRows();
+    expect(rows).toHaveLength(5);
+    expect(rows[4]).toMatchObject({ name: 'Día 5', weekday: 6, position: 4 });
+    expect(screen.getByText('Día 5')).toBeTruthy();
+    expect(screen.getByText('Sábado')).toBeTruthy();
+  });
+
+  it('refuses an empty name next to its field and writes nothing', async () => {
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    await press(text.addDay);
+    await fireEvent.changeText(nameField(), '   ');
+    const before = dumpTables(testDb.sqlite);
+    await press(text.save);
+    expect(await screen.findByText(strings.plan.errors.nameEmpty)).toBeTruthy();
+    expect(dumpTables(testDb.sqlite)).toEqual(before);
+  });
+
+  it('says when the program already has the most days', async () => {
+    (addDay as jest.Mock).mockImplementation(() => {
+      throw new PlanEditError('tooManyDays');
+    });
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    await press(text.addDay);
+    await press(text.save);
+    expect(
+      await screen.findByRole('alert', { name: fill(text.errors.tooManyDays, { max: 30 }) }),
+    ).toBeTruthy();
+    expect(dayRows()).toHaveLength(4);
+  });
+
+  it('edits the name and clears the weekday with "Sin día"', async () => {
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    await press(fill(text.dayOptions, { name: 'Pierna A' }));
+    expect(
+      screen.getByRole('button', {
+        name: fill(text.dayOptions, { name: 'Pierna A' }),
+        expanded: true,
+      }),
+    ).toBeTruthy();
+    await press(fill(text.editDay, { name: 'Pierna A' }));
+    expect(nameField().props.value).toBe('Pierna A');
+    expect(screen.getByRole('radio', { name: 'Lunes', checked: true })).toBeTruthy();
+    await fireEvent.changeText(nameField(), 'Piernas');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Sin día' }));
+    await press(text.save);
+    expect(await screen.findByText(text.dayUpdated)).toBeTruthy();
+    expect(dayRows()[0]).toMatchObject({ name: 'Piernas', weekday: null });
+    expect(screen.getByText('Piernas')).toBeTruthy();
+  });
 });
