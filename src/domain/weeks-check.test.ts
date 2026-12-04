@@ -1,4 +1,14 @@
-import { array, assert, constantFrom, integer, property, string, tuple } from 'fast-check';
+import {
+  array,
+  assert,
+  constant,
+  constantFrom,
+  integer,
+  oneof,
+  property,
+  string,
+  tuple,
+} from 'fast-check';
 
 import { checkWeeks, type WeeksLimits } from './weeks-check';
 import { formatWeeks, parseWeeks, type WaveWeek } from './weeks';
@@ -108,10 +118,83 @@ const validWeeksArb = array(
   { minLength: 1, maxLength: 12 },
 ).map((weeks: WaveWeek[]) => formatWeeks(weeks));
 
+const spaceArb = constantFrom('', ' ');
+const noiseArb = tuple(constantFrom('x', 'X', '×'), spaceArb, spaceArb, spaceArb, spaceArb);
+const decimalSepArb = constantFrom('.', ',');
+
+function segmentText(
+  sets: number,
+  reps: string,
+  kg: string,
+  [x, s1, s2, s3, s4]: readonly [string, string, string, string, string],
+): string {
+  return `${sets}${s1}${x}${s2}${reps}${s3}@${s4}${kg}`;
+}
+
+const validSegmentArb = tuple(
+  integer({ min: 1, max: 20 }),
+  constantFrom('5', '8-10', '8–10', 'máx', 'MAX'),
+  cents(0, 100000).filter((kg) => kg === 0 || kg >= 0.01),
+  decimalSepArb,
+  noiseArb,
+).map(([sets, reps, kg, sep, noise]) =>
+  segmentText(sets, reps, String(kg).replace('.', sep), noise),
+);
+
+const wildSegmentArb = tuple(
+  oneof(
+    { arbitrary: integer({ min: 1, max: 20 }), weight: 3 },
+    { arbitrary: integer({ min: 0, max: 30 }), weight: 1 },
+  ),
+  oneof(
+    integer({ min: 0, max: 1200 }).map(String),
+    tuple(integer({ min: 0, max: 1200 }), integer({ min: 0, max: 1200 })).map(
+      ([a, b]) => `${a}-${b}`,
+    ),
+    constantFrom('máx', 'MAX'),
+  ),
+  oneof(
+    { arbitrary: integer({ min: 0, max: 100000 }).map((n) => n / 100), weight: 2 },
+    { arbitrary: integer({ min: 100001, max: 120000 }).map((n) => n / 100), weight: 1 },
+    { arbitrary: integer({ min: 0, max: 1200000 }).map((n) => n / 1000), weight: 1 },
+  ),
+  decimalSepArb,
+  integer({ min: 0, max: 4 }).map((n) => n === 0),
+  noiseArb,
+).map(([sets, reps, kg, sep, pct, noise]) =>
+  segmentText(sets, reps, `${String(kg).replace('.', sep)}${pct ? '%' : ''}`, noise),
+);
+
+const checkedTextArb = tuple(
+  array(
+    array(validSegmentArb, { minLength: 1, maxLength: 3 }).chain((segments) =>
+      constantFrom(' + ', '+', ' +', '+ ').map((joiner) => segments.join(joiner)),
+    ),
+    { minLength: 1, maxLength: 12 },
+  ),
+  oneof({ arbitrary: constant(null), weight: 1 }, { arbitrary: wildSegmentArb, weight: 2 }),
+  integer({ min: 0, max: 2 }),
+  oneof(
+    { arbitrary: constant(null), weight: 3 },
+    { arbitrary: constantFrom('basura', '3x', '@@', '12'), weight: 1 },
+  ),
+  constantFrom('\n', '\r\n'),
+  integer({ min: 0, max: 11 }),
+).map(([lines, wild, extra, junk, eol, at]) => {
+  const all = [...lines];
+  if (wild !== null) {
+    const i = at % all.length;
+    all[i] = `${all[i]} + ${wild}`;
+  }
+  for (let i = 0; i < extra; i += 1) all.push('3x8@60');
+  if (junk !== null) all.push(junk);
+  return all.join(eol);
+});
+
 describe('checkWeeks properties', () => {
   it('no errors means a non-empty parse with every segment inside the limits', () => {
     assert(
-      property(string({ maxLength: 120 }), (text) => {
+      property(checkedTextArb, (text) => {
         if (check(text).errors.length > 0) return;
         const weeks = parseWeeks(text);
         expect(weeks.length).toBeGreaterThan(0);
@@ -120,11 +203,49 @@ describe('checkWeeks properties', () => {
           expect(s.pct).toBe(false);
           expect(s.sets).toBeGreaterThanOrEqual(1);
           expect(s.sets).toBeLessThanOrEqual(LIMITS.maxSets);
+          if (s.reps !== 'máx') {
+            const range = /^(\d+)(?:[–-](\d+))?$/.exec(s.reps);
+            expect(range).not.toBeNull();
+            const low = Number(range?.[1]);
+            const high = Number(range?.[2] ?? range?.[1]);
+            expect(low).toBeGreaterThanOrEqual(1);
+            expect(low).toBeLessThanOrEqual(high);
+            expect(high).toBeLessThanOrEqual(LIMITS.maxReps);
+          }
           expect(s.kg === 0 || (s.kg >= LIMITS.minKg && s.kg <= LIMITS.maxKg)).toBe(true);
+          expect(Math.abs(Math.round(s.kg * 100) - s.kg * 100)).toBeLessThan(1e-6);
         }
       }),
       { numRuns: 200 },
     );
+  });
+
+  it('reaches both outcomes and every kind of problem with its generator', () => {
+    const runs = 300;
+    let clean = 0;
+    let failing = 0;
+    const seen = new Set<string>();
+    assert(
+      property(checkedTextArb, (text) => {
+        const { errors } = check(text);
+        if (errors.length === 0) clean += 1;
+        else failing += 1;
+        for (const e of errors) seen.add(e.problem);
+      }),
+      { numRuns: runs },
+    );
+    expect(clean / runs).toBeGreaterThanOrEqual(0.15);
+    expect(failing).toBeGreaterThan(0);
+    for (const problem of [
+      'setsOutOfRange',
+      'repsOutOfRange',
+      'kgOutOfRange',
+      'kgDecimals',
+      'percent',
+      'tooManyWeeks',
+    ]) {
+      expect(seen).toContain(problem);
+    }
   });
 
   it('accepts what it generates and what formatWeeks writes back', () => {
