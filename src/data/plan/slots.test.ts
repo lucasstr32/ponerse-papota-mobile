@@ -3,8 +3,10 @@ import {
   array,
   assert,
   boolean,
+  constant,
   constantFrom,
   integer,
+  oneof,
   option,
   property,
   record,
@@ -435,7 +437,11 @@ const rawWeeksArb = record({
 
 const slotInputArb = record({
   exerciseId: constantFrom('sq', 'bp', 'dl'),
-  mode: constantFrom(...PROGRESSION_MODES),
+  // A cycle half the time, so a padded one shows up in every run.
+  mode: oneof(
+    { arbitrary: constant('wave' as const), weight: 2 },
+    { arbitrary: constantFrom(...PROGRESSION_MODES), weight: 2 },
+  ),
   sets: integer({ min: 1, max: 20 }),
   repMin: integer({ min: 1, max: 20 }),
   repExtra: integer({ min: 0, max: 20 }),
@@ -456,13 +462,13 @@ describe('what the editor saves can always be exported', () => {
   it('exports with and without weights and parses back', () => {
     const newId = counterIds('p');
     let waves = 0;
-    let padded = 0;
+    let paddedWaves = 0;
     assert(
       property(slotInputArb, (value) => {
         const day = plan().days[0]!.id;
         const { uid } = addSlot(db, day, value, { newId });
         if (value.mode === 'wave') waves += 1;
-        if (value.weeks.length >= 3500) padded += 1;
+        if (value.mode === 'wave' && value.weeks.length >= 3500) paddedWaves += 1;
         const saved = db.select().from(slots).where(eq(slots.uid, uid)).get()!;
         expect(saved.weeks).toBe(value.mode === 'wave' ? formatWeeks(parseWeeks(value.weeks)) : '');
         for (const includeWeights of [true, false]) {
@@ -477,6 +483,6 @@ describe('what the editor saves can always be exported', () => {
       { numRuns: 25 },
     );
     expect(waves).toBeGreaterThan(0);
-    expect(padded).toBeGreaterThan(0);
+    expect(paddedWaves).toBeGreaterThan(0);
   });
 });
