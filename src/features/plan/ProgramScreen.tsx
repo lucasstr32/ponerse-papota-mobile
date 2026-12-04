@@ -6,8 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { startDatabase, type AppDatabase } from '@/data/db';
 import { newId as createId } from '@/data/ids';
 import { addDay, deleteDay, duplicateDay, moveDay, renameDay } from '@/data/plan/days';
-import { PlanEditError } from '@/data/plan/inputs';
+import { PlanEditError, type PlanEditIssue } from '@/data/plan/inputs';
+import { saveBlock } from '@/data/plan/programs';
 import { readProgramPlan, type ProgramPlan } from '@/data/plan/read';
+import { DEFAULT_BLOCK } from '@/domain/plan-edit';
+import { BlockEditor } from '@/features/plan/BlockEditor';
 import { DayForm } from '@/features/plan/DayForm';
 import { strings } from '@/i18n';
 import { blockLines, copyName, planErrorText, weekdayName } from '@/i18n/plan';
@@ -36,6 +39,7 @@ interface Message {
 /** A routine with its block and its days. */
 export function ProgramScreen({
   database = startDatabase as () => Promise<AppDatabase<unknown>>,
+  now = () => new Date(),
   newId = createId,
 }: ProgramScreenProps) {
   const colors = useThemeColors();
@@ -45,8 +49,11 @@ export function ProgramScreen({
   const [message, setMessage] = useState<Message | null>(null);
   // The day whose options are open, and the form that is open, if any: one panel at a time.
   const [optionsId, setOptionsId] = useState<string | null>(null);
-  const [form, setForm] = useState<{ kind: 'add' } | { kind: 'edit'; dayId: string } | null>(null);
+  const [form, setForm] = useState<
+    { kind: 'add' } | { kind: 'edit'; dayId: string } | { kind: 'block' } | null
+  >(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [blockIssues, setBlockIssues] = useState<PlanEditIssue[]>([]);
   // The day waiting for the confirmation to be deleted, if any.
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const running = useRef(false);
@@ -91,7 +98,8 @@ export function ProgramScreen({
     } catch (error) {
       if (__DEV__) console.warn('[plan]', error);
       const onField = error instanceof PlanEditError && error.code === 'invalid';
-      if (onField && form !== null) setFormError(planErrorText(error));
+      if (onField && form?.kind === 'block') setBlockIssues(error.issues);
+      else if (onField && form !== null) setFormError(planErrorText(error));
       else setMessage({ text: planErrorText(error), error: true });
     } finally {
       running.current = false;
@@ -111,6 +119,7 @@ export function ProgramScreen({
     setOptionsId(null);
     setForm(next);
     setFormError(null);
+    setBlockIssues([]);
     setMessage(null);
   }
 
@@ -168,6 +177,40 @@ export function ProgramScreen({
               <Text style={{ color: colors.text }}>{lines.deload}</Text>
               <Text style={{ color: colors.text }}>{lines.rir}</Text>
             </>
+          )}
+          {form?.kind === 'block' ? (
+            <BlockEditor
+              initial={
+                plan.block === null
+                  ? {
+                      name: text.defaultBlockName,
+                      ...DEFAULT_BLOCK,
+                      rirByWeek: [...DEFAULT_BLOCK.rirByWeek],
+                    }
+                  : {
+                      name: plan.block.name,
+                      weeks: plan.block.weeks,
+                      deloadWeek: plan.block.deloadWeek,
+                      rirByWeek: [...plan.block.rirByWeek],
+                    }
+              }
+              busy={busy}
+              issues={blockIssues}
+              onSave={(draft) =>
+                void edit((db) => {
+                  saveBlock(db, plan.program.id, draft, { now: now(), newId });
+                  return text.blockSaved;
+                })
+              }
+              onCancel={() => setForm(null)}
+            />
+          ) : (
+            <Button
+              label={plan.block === null ? text.createBlock : text.editBlock}
+              variant="plain"
+              onPress={() => openForm({ kind: 'block' })}
+              disabled={busy}
+            />
           )}
         </View>
 

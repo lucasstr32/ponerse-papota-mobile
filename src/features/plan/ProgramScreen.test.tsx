@@ -307,3 +307,46 @@ describe('deleting a day', () => {
     expect(screen.queryByText('Torso A')).toBeNull();
   });
 });
+
+describe('editing the block', () => {
+  const block = () => testDb.db.select().from(blocks).get()!;
+
+  it('changes the weeks of the block and keeps its start and its reference maxes', async () => {
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    const before = block();
+    await press(text.editBlock);
+    await fireEvent.press(screen.getByRole('radio', { name: fill(text.weeksMany, { n: 5 }) }));
+    await press(text.save);
+    expect(await screen.findByText(text.blockSaved)).toBeTruthy();
+    const after = block();
+    expect(after.weeks).toBe(5);
+    expect(after.rirByWeek).toEqual(['3', '2', '1–2', 'control', '2']);
+    expect(after.startAt).toBe(before.startAt);
+    expect(after.refOneRm).toEqual(before.refOneRm);
+    expect(screen.getByText('Semanas: 5')).toBeTruthy();
+  });
+
+  it('creates a block when the program has none', async () => {
+    testDb.db.delete(blocks).run();
+    await renderScreen();
+    await screen.findByText(text.noBlock);
+    await press(text.createBlock);
+    expect(screen.getByLabelText(text.blockNameLabel).props.value).toBe('Bloque 1');
+    await press(text.save);
+    expect(await screen.findByText(text.blockSaved)).toBeTruthy();
+    expect(block()).toMatchObject({ name: 'Bloque 1', weeks: 4, deloadWeek: 3, endAt: null });
+    expect(screen.queryByText(text.noBlock)).toBeNull();
+  });
+
+  it('shows an empty RIR next to its field and writes nothing', async () => {
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    await press(text.editBlock);
+    await fireEvent.changeText(screen.getByLabelText(fill(text.rirLabel, { n: 2 })), '');
+    const before = dumpTables(testDb.sqlite);
+    await press(text.save);
+    expect(await screen.findByText(fill(text.errors.rirEmpty, { n: 2 }))).toBeTruthy();
+    expect(dumpTables(testDb.sqlite)).toEqual(before);
+  });
+});
