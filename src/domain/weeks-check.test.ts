@@ -213,7 +213,8 @@ describe('checkWeeks properties', () => {
             expect(high).toBeLessThanOrEqual(LIMITS.maxReps);
           }
           expect(s.kg === 0 || (s.kg >= LIMITS.minKg && s.kg <= LIMITS.maxKg)).toBe(true);
-          expect(Math.abs(Math.round(s.kg * 100) - s.kg * 100)).toBeLessThan(1e-6);
+          // The shortest text of the number has at most 2 decimals.
+          expect(String(s.kg)).toMatch(/^\d+(?:\.\d{1,2})?$/);
         }
       }),
       { numRuns: 200 },
