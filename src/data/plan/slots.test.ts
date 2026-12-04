@@ -338,15 +338,8 @@ describe('a cycle that came in outside the editor limits', () => {
     );
     expect(dumpTables(fixture.testDb.sqlite)).toEqual(before);
 
-    const fixed = updateSlot(
-      db,
-      squat.uid,
-      fieldsOf(stored, { restSeconds: 120, weeks: '3x8@60' }),
-      {
-        now: LATER,
-      },
-    );
-    expect(fixed).toEqual({ reset: true });
+    const fixedInput = fieldsOf(stored, { restSeconds: 120, weeks: '3x8@60' });
+    expect(updateSlot(db, squat.uid, fixedInput, { now: LATER })).toEqual({ reset: true });
   });
 });
 
