@@ -2,7 +2,7 @@ import { asc, eq } from 'drizzle-orm';
 
 import type { AppDatabase } from '@/data/db';
 import { countProgramSlots } from '@/data/plan/days';
-import { parseSlot, PlanEditError, normalizeSlot, type SlotInput } from '@/data/plan/inputs';
+import { parseSlot, PlanEditError } from '@/data/plan/inputs';
 import { slotRow } from '@/data/rows';
 import { days, exercises, slots } from '@/data/schema';
 import { toLocalIso } from '@/data/time';
@@ -85,16 +85,11 @@ export function addSlot<R>(
   });
 }
 
-function progressionOf(slot: Pick<SlotInput, 'exerciseId' | 'mode' | 'kg' | 'weeks'>) {
-  const { exerciseId, mode, kg, weeks } = slot;
-  return { exerciseId, mode, kg, weeks };
-}
-
 /**
- * Saves the fields of a slot. If the exercise, mode, kg or weeks change (compared as they are
- * saved), the progression restarts: `resetAt` is now and `offsetKg` goes back to 0, and the
- * result says so. An archived exercise can stay; changing to one that is archived or missing is
- * `exerciseUnavailable`.
+ * Saves the fields of a slot. If the exercise, mode, kg or weeks change (compared as
+ * `savedProgression` leaves them), the progression restarts: `resetAt` is now and `offsetKg` goes
+ * back to 0, and the result says so. An archived exercise can stay; changing to one that is
+ * archived or missing is `exerciseUnavailable`.
  */
 export function updateSlot<R>(
   db: AppDatabase<R>,
@@ -106,7 +101,7 @@ export function updateSlot<R>(
   return db.transaction((tx) => {
     const before = requireSlot(tx, uid);
     if (value.exerciseId !== before.exerciseId) requireAvailableExercise(tx, value.exerciseId);
-    const reset = resetsProgression(progressionOf(normalizeSlot(before)), progressionOf(value));
+    const reset = resetsProgression(before, value);
     const next = slotRow.parse({
       ...value,
       uid,

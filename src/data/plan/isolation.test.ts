@@ -114,7 +114,14 @@ describe('editing the plan with a session in progress', () => {
     expect(dump['adjustment_logs']).toHaveLength(2);
     const newId = counterIds('n');
 
+    let created = '';
     const steps: (() => void)[] = [
+      () =>
+        expect(
+          updateSlot(db, squat.uid, slotFields(squat, { weeks: '4x6@77.5\n4x5@82.5' }), {
+            now: NOW,
+          }),
+        ).toEqual({ reset: true }),
       () =>
         updateSlot(
           db,
@@ -122,13 +129,33 @@ describe('editing the plan with a session in progress', () => {
           slotFields(squat, { exerciseId: 'dl', mode: 'range', weeks: '', kg: 100 }),
           { now: NOW },
         ),
+      () => addSlot(db, day.id, slotFields(other), { newId }),
+      () => duplicateSlot(db, squat.uid, { newId }),
+      () => moveSlot(db, squat.uid, 0),
       () => deleteSlot(db, other.uid),
       () => moveDay(db, day.id, 3),
       () => renameDay(db, day.id, { name: 'Otro nombre', weekday: null }),
       () => duplicateDay(db, day.id, { name: 'Copia', newId }),
+      () => addDay(db, fixture.programId, { name: 'Día nuevo', weekday: null }, { newId }),
+      () =>
+        saveBlock(
+          db,
+          fixture.programId,
+          { name: 'B', weeks: 2, deloadWeek: null, rirByWeek: ['2', '1'] },
+          { now: NOW, newId },
+        ),
+      () => {
+        created = createProgram(
+          db,
+          { name: 'Nuevo', blockName: 'Bloque' },
+          { activate: true, now: NOW, newId },
+        ).programId;
+      },
+      () => setActiveProgram(db, fixture.programId),
       () => deleteDay(db, day.id),
       () => renameProgram(db, fixture.programId, { name: 'Renombrado' }),
       () => deleteProgram(db, fixture.programId),
+      () => deleteProgram(db, created),
     ];
     for (const step of steps) {
       step();

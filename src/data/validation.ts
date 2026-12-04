@@ -43,22 +43,27 @@ export function boundedInt(min: number, max: number) {
   return z.number().int().min(min).max(max);
 }
 
-export const sets = boundedInt(1, 20);
-export const reps = boundedInt(1, 999);
+/** The most sets of a slot, in the editor and in files. */
+export const MAX_SETS = 20;
+/** The most reps of a set, planned or logged. */
+export const MAX_REPS = 999;
+export const sets = boundedInt(1, MAX_SETS);
+export const reps = boundedInt(1, MAX_REPS);
 export { MAX_BLOCK_WEEKS };
 export const weeks = boundedInt(1, MAX_BLOCK_WEEKS);
 
 /**
- * The longest weekly wave text of a slot, in characters. A block has at most 12 weeks (`weeks`);
- * 12 lines of about 75 characters take about 900. The rest is room for the `+` and decimals that
- * rewriting adds; import and export check the rewritten text against this limit.
+ * The longest weekly wave text of a slot, in characters. A block has at most `MAX_BLOCK_WEEKS`
+ * weeks (`weeks`); that many lines of about 75 characters take about 900. The rest is room for the
+ * `+` and decimals that rewriting adds; import and export check the rewritten text against this
+ * limit.
  */
 export const MAX_WAVE_WEEKS_CHARS = 4000;
 export const waveWeeksText = z.string().max(MAX_WAVE_WEEKS_CHARS);
 export const restSeconds = boundedInt(0, 900);
 
 /** Reps actually logged; 0 counts as logged. */
-export const loggedReps = boundedInt(0, 999);
+export const loggedReps = boundedInt(0, MAX_REPS);
 
 /** Reps in reserve of a logged set only; the RIR of a block or slot is `rirLabel`. */
 export const rir = boundedInt(0, 5);

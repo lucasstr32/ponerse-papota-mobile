@@ -187,7 +187,9 @@ export interface RoutineImportOptions {
  * - `weeksTooLong`, with `slot`, when the weeks to save, or their relative form (what exporting
  *   without weights writes), pass `MAX_WAVE_WEEKS_CHARS`;
  * - `weeksOutOfRange`, with `slot`, when a number of the weeks to save is not 0 and is not in
- *   `[MIN_WAVE_VALUE, MAX_KG]` (after the rescale, or as it comes in a slot that is not a cycle).
+ *   `[MIN_WAVE_VALUE, MAX_KG]`: a cycle after the rescale, or as it comes when nothing is
+ *   rescaled; a slot that is not a cycle as it comes in a routine with weights (without weights
+ *   its weeks are dropped).
  *
  * The kg of a `free` or `wave` slot is the one of the file (null when no weights travel); a
  * cycle takes its weeks from the starting weight and keeps that kg as it came.

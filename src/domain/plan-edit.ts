@@ -13,20 +13,30 @@ export interface ProgressionFields {
 }
 
 /**
- * Whether saving `after` over `before` restarts the progression of the slot: the exercise, the
- * mode, the starting kg or the weeks (as they would be saved, so spaces and the decimal comma do
- * not count) changed.
+ * The progression fields as a slot is saved: a cycle keeps its weeks rewritten (point decimals,
+ * one line per week) and no kg of its own; any other mode keeps its kg and no weeks text.
  */
-export function resetsProgression(before: ProgressionFields, after: ProgressionFields): boolean {
-  return (
-    before.exerciseId !== after.exerciseId ||
-    before.mode !== after.mode ||
-    before.kg !== after.kg ||
-    formatWeeks(parseWeeks(before.weeks)) !== formatWeeks(parseWeeks(after.weeks))
-  );
+export function savedProgression(fields: ProgressionFields): ProgressionFields {
+  const { exerciseId, mode, kg, weeks } = fields;
+  return mode === 'wave'
+    ? { exerciseId, mode, kg: null, weeks: formatWeeks(parseWeeks(weeks)) }
+    : { exerciseId, mode, kg, weeks: '' };
 }
 
-/** A copy of `items` with the element at `from` moved to `to`. Out of bounds throws `RangeError`. */
+/**
+ * Whether saving `after` over `before` restarts the progression of the slot: the exercise, the
+ * mode, the starting kg or the weeks changed, compared as `savedProgression` leaves them, so the
+ * warning of the editor and the save agree.
+ */
+export function resetsProgression(before: ProgressionFields, after: ProgressionFields): boolean {
+  const a = savedProgression(before);
+  const b = savedProgression(after);
+  return a.exerciseId !== b.exerciseId || a.mode !== b.mode || a.kg !== b.kg || a.weeks !== b.weeks;
+}
+
+/**
+ * A copy of `items` with the element at `from` moved to `to`. Out of bounds throws `RangeError`.
+ */
 export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
   const inside = (i: number) => Number.isInteger(i) && i >= 0 && i < items.length;
   if (!inside(from) || !inside(to)) throw new RangeError('The position is out of bounds');
@@ -37,11 +47,11 @@ export function moveItem<T>(items: readonly T[], from: number, to: number): T[] 
 }
 
 /** The block a new program starts with: 4 weeks, deload in the 4th. */
-export const DEFAULT_BLOCK: BlockConfig = {
+export const DEFAULT_BLOCK: Readonly<BlockConfig> = Object.freeze({
   weeks: 4,
   deloadWeek: 3,
-  rirByWeek: ['3', '2', '1–2', 'control'],
-};
+  rirByWeek: Object.freeze(['3', '2', '1–2', 'control']),
+});
 
 /**
  * The block with another number of weeks: the RIR labels that were there stay, new weeks get

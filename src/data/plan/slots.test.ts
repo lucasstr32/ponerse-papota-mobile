@@ -137,7 +137,8 @@ describe('addSlot', () => {
     const options = { newId: counterIds('n') };
     const day = plan().days[0]!.id;
     const total = () => plan().days.reduce((sum, d) => sum + d.slots.length, 0);
-    while (total() < MAX_ROUTINE_SLOTS) addSlot(db, day, input({ exerciseId: 'sq' }), options);
+    const missing = MAX_ROUTINE_SLOTS - total();
+    for (let i = 0; i < missing; i += 1) addSlot(db, day, input({ exerciseId: 'sq' }), options);
     expect(total()).toBe(MAX_ROUTINE_SLOTS);
     expect(() => addSlot(db, day, input({ exerciseId: 'sq' }), options)).toThrow(
       expect.objectContaining({ code: 'tooManySlots' }),
@@ -208,6 +209,45 @@ describe('updateSlot and the restart of the progression', () => {
       { now: LATER },
     );
     expect(result).toEqual({ reset: false });
+  });
+
+  it('saves an imported cycle as the editor writes it, and an unchanged save does not restart', () => {
+    const raw = ' 4 x 6 @ 75 \n4X5@80\n5x3@87,5';
+    expect(formatWeeks(parseWeeks(raw))).not.toBe(raw);
+    db.update(slots)
+      .set({ kg: 100, weeks: raw, offsetKg: 7.5 })
+      .where(eq(slots.uid, squatSlot().uid))
+      .run();
+    const stored = squatSlot();
+
+    expect(updateSlot(db, stored.uid, fieldsOf(stored), { now: LATER })).toEqual({ reset: false });
+    expect(db.select().from(slots).where(eq(slots.uid, stored.uid)).get()).toMatchObject({
+      kg: null,
+      weeks: formatWeeks(parseWeeks(raw)),
+      offsetKg: 7.5,
+      resetAt: null,
+    });
+  });
+
+  it('empties the weeks of a slot that is not a cycle without restarting it', () => {
+    const range = plan().days[1]!.slots.find((slot) => slot.mode === 'range')!;
+    db.update(slots).set({ weeks: '4x6@75', offsetKg: 5 }).where(eq(slots.uid, range.uid)).run();
+    const stored = plan().days[1]!.slots.find((slot) => slot.uid === range.uid)!;
+
+    expect(updateSlot(db, stored.uid, fieldsOf(stored), { now: LATER })).toEqual({ reset: false });
+    expect(db.select().from(slots).where(eq(slots.uid, stored.uid)).get()).toMatchObject({
+      weeks: '',
+      offsetKg: 5,
+      resetAt: null,
+    });
+    expect(
+      updateSlot(db, stored.uid, fieldsOf(stored, { weeks: '3x5@90' }), { now: LATER }),
+    ).toEqual({ reset: false });
+    expect(db.select().from(slots).where(eq(slots.uid, stored.uid)).get()).toMatchObject({
+      weeks: '',
+      offsetKg: 5,
+      resetAt: null,
+    });
   });
 
   it('restarts for a new exercise, a new mode or a new kg', () => {
@@ -297,7 +337,9 @@ describe('moveSlot, duplicateSlot and deleteSlot', () => {
     const options = { newId: counterIds('n') };
     const day = plan().days[0]!.id;
     const total = () => plan().days.reduce((sum, d) => sum + d.slots.length, 0);
-    while (total() < MAX_ROUTINE_SLOTS) addSlot(db, day, input({ exerciseId: 'sq' }), options);
+    const missing = MAX_ROUTINE_SLOTS - total();
+    for (let i = 0; i < missing; i += 1) addSlot(db, day, input({ exerciseId: 'sq' }), options);
+    expect(total()).toBe(MAX_ROUTINE_SLOTS);
     expect(() => duplicateSlot(db, squatSlot().uid, options)).toThrow(
       expect.objectContaining({ code: 'tooManySlots' }),
     );

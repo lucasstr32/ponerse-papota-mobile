@@ -122,6 +122,16 @@ function labels() {
   return preview.startWeights.map(startWeightLabel);
 }
 
+/** The label of the weight field of a slot, by its index in the file without weights. */
+function labelOf(slot: number): string {
+  const item = previewRoutineImport(
+    testDb.db,
+    validatedRoutine(JSON.parse(withoutWeights())),
+  ).startWeights.find((w) => w.slot === slot);
+  if (item === undefined) throw new Error(`Slot ${slot} asks for no weight`);
+  return startWeightLabel(item);
+}
+
 function field(index: number) {
   return screen.getByLabelText(labels()[index]!);
 }
@@ -382,11 +392,7 @@ describe('importing', () => {
     const doc = JSON.parse(withoutWeights()) as RoutineDocument;
     expect(doc.slots[1]!.mode).not.toBe('wave');
     await review(withoutWeights());
-    const item = previewRoutineImport(testDb.db, validatedRoutine(doc)).startWeights.find(
-      (w) => w.slot === 1,
-    );
-    expect(item).toBeDefined();
-    expect(screen.getByLabelText(startWeightLabel(item!))).toBeTruthy();
+    expect(screen.getByLabelText(labelOf(1))).toBeTruthy();
     await type(0, '80');
     importMock.mockImplementation(() => {
       throw new RoutineImportError('weeksOutOfRange', 1);
@@ -407,7 +413,7 @@ describe('importing', () => {
         doc.slots[1]!.kg = null;
       }),
     );
-    expect(screen.queryByLabelText(labels()[1]!)).toBeNull();
+    expect(screen.queryByLabelText(labelOf(1))).toBeNull();
     await type(0, '80');
     importMock.mockImplementation(() => {
       throw new RoutineImportError('weeksTooLong', 1);
@@ -426,7 +432,7 @@ describe('importing', () => {
         doc.slots[1]!.kg = null;
       }),
     );
-    expect(screen.queryByLabelText(labels()[1]!)).toBeNull();
+    expect(screen.queryByLabelText(labelOf(1))).toBeNull();
     await type(0, '80');
     importMock.mockImplementation(() => {
       throw new RoutineImportError('weeksOutOfRange', 1);

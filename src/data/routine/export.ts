@@ -56,8 +56,7 @@ export function currentBlock<T extends { id: string; startAt: string }>(
  * the slots use. Every field is copied by name, so nothing else of a row can travel: no history,
  * dates, ids of the plan, offsets, resets or reference maxes. Without `includeWeights` every kg
  * is null, the weeks of a cycle are relative to its first weight and the other slots carry no
- * weeks. It throws a
- * `RoutineExportError`:
+ * weeks. It throws a `RoutineExportError`:
  * - `notFound` if the program does not exist;
  * - `noDays` if it has no days, because a program without days cannot be shared;
  * - `weeksTooLong` if the weeks of a slot, as written in the document, pass

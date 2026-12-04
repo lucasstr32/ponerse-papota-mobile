@@ -1,8 +1,24 @@
-import { array, assert, integer, property, string } from 'fast-check';
+import {
+  array,
+  assert,
+  constantFrom,
+  integer,
+  oneof,
+  option,
+  property,
+  record,
+  string,
+} from 'fast-check';
 
-import { DEFAULT_BLOCK, moveItem, resetsProgression, resizeBlock } from './plan-edit';
+import {
+  DEFAULT_BLOCK,
+  moveItem,
+  resetsProgression,
+  resizeBlock,
+  savedProgression,
+} from './plan-edit';
 import type { ProgressionFields } from './plan-edit';
-import type { BlockConfig } from './types';
+import type { BlockConfig, ProgressionMode } from './types';
 
 const base: ProgressionFields = {
   exerciseId: 'sq',
@@ -11,20 +27,36 @@ const base: ProgressionFields = {
   weeks: '4x6@75\n4x5@80',
 };
 
+const range: ProgressionFields = { exerciseId: 'sq', mode: 'range', kg: 60, weeks: '' };
+
+// The modes are literals: the domain does not import the enums of the data layer.
+const fieldsArb = record({
+  exerciseId: constantFrom('sq', 'bp'),
+  mode: constantFrom<ProgressionMode>('range', 'linear', 'wave', 'free'),
+  kg: option(constantFrom(0, 60, 62.5), { nil: null }),
+  weeks: oneof(string(), constantFrom('4x6@75\n4x5@80', ' 4 x 6 @ 75 ', '3x8@60')),
+});
+
 describe('resetsProgression', () => {
   it('restarts when the exercise, mode, kg or weeks change', () => {
     expect(resetsProgression(base, { ...base, exerciseId: 'bp' })).toBe(true);
     expect(resetsProgression(base, { ...base, mode: 'free' })).toBe(true);
-    expect(resetsProgression(base, { ...base, kg: 60 })).toBe(true);
-    expect(resetsProgression({ ...base, kg: 60 }, { ...base, kg: 62.5 })).toBe(true);
+    expect(resetsProgression(range, { ...range, kg: 62.5 })).toBe(true);
+    expect(resetsProgression(range, { ...range, kg: null })).toBe(true);
     expect(resetsProgression(base, { ...base, weeks: '4x6@75\n4x5@82.5' })).toBe(true);
     expect(resetsProgression(base, { ...base, weeks: '4x6@75' })).toBe(true);
+  });
+
+  it('does not count the kg of a cycle or the weeks of a slot that is not a cycle', () => {
+    expect(resetsProgression(base, { ...base, kg: 60 })).toBe(false);
+    expect(resetsProgression(range, { ...range, weeks: '4x6@75' })).toBe(false);
+    expect(resetsProgression(base, { ...base, mode: 'range' })).toBe(true);
   });
 
   it('does not restart when nothing of those changes', () => {
     expect(resetsProgression(base, { ...base })).toBe(false);
     // Sets, reps, rest and note are not part of the fields: the caller cannot even pass them.
-    expect(resetsProgression({ ...base, kg: 60 }, { ...base, kg: 60 })).toBe(false);
+    expect(resetsProgression(range, { ...range })).toBe(false);
   });
 
   it('ignores spaces, the decimal comma and lines that are not weeks', () => {
@@ -32,6 +64,43 @@ describe('resetsProgression', () => {
     expect(
       resetsProgression(before, { ...before, weeks: ' 4 x 6 @ 52,5 \n\n4X5@80\nbasura' }),
     ).toBe(false);
+  });
+
+  it('never restarts for a save with no change, and is symmetric', () => {
+    assert(
+      property(fieldsArb, fieldsArb, (x, y) => {
+        expect(resetsProgression(x, savedProgression(x))).toBe(false);
+        expect(resetsProgression(x, y)).toBe(resetsProgression(y, x));
+      }),
+    );
+  });
+});
+
+describe('savedProgression', () => {
+  it('keeps the weeks of a cycle rewritten and no kg', () => {
+    expect(savedProgression({ ...base, kg: 60, weeks: ' 4 x 6 @ 52,5 \nbasura' })).toEqual({
+      ...base,
+      kg: null,
+      weeks: '4x6@52.5',
+    });
+  });
+
+  it('keeps the kg and no weeks in the other modes', () => {
+    for (const mode of ['range', 'linear', 'free'] as const) {
+      expect(savedProgression({ ...range, mode, weeks: '4x6@75' })).toEqual({
+        ...range,
+        mode,
+        weeks: '',
+      });
+    }
+  });
+
+  it('is idempotent', () => {
+    assert(
+      property(fieldsArb, (x) => {
+        expect(savedProgression(savedProgression(x))).toEqual(savedProgression(x));
+      }),
+    );
   });
 });
 
@@ -75,6 +144,8 @@ describe('resizeBlock', () => {
       deloadWeek: 3,
       rirByWeek: ['3', '2', '1–2', 'control'],
     });
+    expect(Object.isFrozen(DEFAULT_BLOCK)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_BLOCK.rirByWeek)).toBe(true);
   });
 
   it('keeps the labels, fills the new weeks and drops a deload that falls outside', () => {
