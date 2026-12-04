@@ -12,6 +12,7 @@ import {
 } from 'fast-check';
 
 import { PROGRESSION_MODES, WARMUP_LEVELS } from '@/data/enums';
+import type { PlanEditError } from '@/data/plan/inputs';
 import { counterIds, insertSession, planDb, type PlanDatabase } from '@/data/plan/plan.fixtures';
 import { readProgramPlan } from '@/data/plan/read';
 import { addSlot, deleteSlot, duplicateSlot, moveSlot, updateSlot } from '@/data/plan/slots';
@@ -308,6 +309,42 @@ describe('moveSlot, duplicateSlot and deleteSlot', () => {
     );
     expect(dayPositions(0)).toEqual(uids.slice(1).map((_, i) => i));
     expect(() => deleteSlot(db, uids[1]!)).toThrow(expect.objectContaining({ code: 'notFound' }));
+  });
+});
+
+describe('a cycle that came in outside the editor limits', () => {
+  it.each([
+    ['4x6@75%\n4x5@80%', 'percent'],
+    ['25x5@80', 'setsOutOfRange'],
+    [Array.from({ length: 13 }, () => '3x8@60').join('\n'), 'tooManyWeeks'],
+    ['3x1000@60', 'repsOutOfRange'],
+  ])('must be fixed before saving anything else of the slot (%j gives %s)', (weeks, code) => {
+    const squat = squatSlot();
+    db.update(slots).set({ weeks }).where(eq(slots.uid, squat.uid)).run();
+    const stored = squatSlot();
+    const before = dumpTables(fixture.testDb.sqlite);
+
+    let error: unknown;
+    try {
+      updateSlot(db, squat.uid, fieldsOf(stored, { restSeconds: 120 }), { now: LATER });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toMatchObject({ code: 'invalid' });
+    expect((error as PlanEditError).issues).toContainEqual(
+      expect.objectContaining({ path: ['weeks'], code }),
+    );
+    expect(dumpTables(fixture.testDb.sqlite)).toEqual(before);
+
+    const fixed = updateSlot(
+      db,
+      squat.uid,
+      fieldsOf(stored, { restSeconds: 120, weeks: '3x8@60' }),
+      {
+        now: LATER,
+      },
+    );
+    expect(fixed).toEqual({ reset: true });
   });
 });
 
