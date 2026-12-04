@@ -12,18 +12,24 @@ export interface ProgressionFields {
   weeks: string;
 }
 
+/** The progression fields as a slot is saved: a cycle keeps its weeks rewritten (point decimals,
+ * one line per week) and no kg of its own; any other mode keeps its kg and no weeks text. */
+export function savedProgression(fields: ProgressionFields): ProgressionFields {
+  const { exerciseId, mode, kg, weeks } = fields;
+  return mode === 'wave'
+    ? { exerciseId, mode, kg: null, weeks: formatWeeks(parseWeeks(weeks)) }
+    : { exerciseId, mode, kg, weeks: '' };
+}
+
 /**
  * Whether saving `after` over `before` restarts the progression of the slot: the exercise, the
- * mode, the starting kg or the weeks (as they would be saved, so spaces and the decimal comma do
- * not count) changed.
+ * mode, the starting kg or the weeks changed, compared as `savedProgression` leaves them, so the
+ * warning of the editor and the save agree.
  */
 export function resetsProgression(before: ProgressionFields, after: ProgressionFields): boolean {
-  return (
-    before.exerciseId !== after.exerciseId ||
-    before.mode !== after.mode ||
-    before.kg !== after.kg ||
-    formatWeeks(parseWeeks(before.weeks)) !== formatWeeks(parseWeeks(after.weeks))
-  );
+  const a = savedProgression(before);
+  const b = savedProgression(after);
+  return a.exerciseId !== b.exerciseId || a.mode !== b.mode || a.kg !== b.kg || a.weeks !== b.weeks;
 }
 
 /** A copy of `items` with the element at `from` moved to `to`. Out of bounds throws `RangeError`. */
