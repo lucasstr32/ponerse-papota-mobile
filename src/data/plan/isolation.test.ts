@@ -177,7 +177,7 @@ const OP_KINDS: OpKind[] = [
   'deleteProgram',
 ];
 
-/** Every operation once, and the ones that number what they add or move twice more. */
+/** Every operation once; moving and copying a day or a slot, twice; adding one, three times. */
 const OP_KINDS_WEIGHTED: OpKind[] = [
   ...OP_KINDS,
   ...(['addSlot', 'addDay', 'moveSlot', 'moveDay', 'duplicateDay', 'duplicateSlot'] as const),
@@ -405,14 +405,16 @@ describe('any sequence of editor operations', () => {
             }
             if (effect.programDays !== undefined) orderedPrograms.add(effect.programDays);
             for (const dayId of effect.daySlots ?? []) orderedDays.add(dayId);
-            checked.orders += orderedPrograms.size + orderedDays.size;
             for (const programId of orderedPrograms) {
               const plan = readProgramPlan(db, programId);
-              if (plan !== null) expect(isContiguous(plan.days.map((d) => d.position))).toBe(true);
+              if (plan === null) continue;
+              checked.orders += 1;
+              expect(isContiguous(plan.days.map((d) => d.position))).toBe(true);
             }
             for (const dayId of orderedDays) {
               const row = db.select().from(days).where(eq(days.id, dayId)).get();
               if (row === undefined) continue;
+              checked.orders += 1;
               const day = readProgramPlan(db, row.programId)!.days.find((d) => d.id === dayId)!;
               expect(isContiguous(day.slots.map((s) => s.position))).toBe(true);
             }
