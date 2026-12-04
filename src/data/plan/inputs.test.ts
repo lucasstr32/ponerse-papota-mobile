@@ -127,6 +127,17 @@ describe('slot limits', () => {
     expect(ok(slot({ mode: 'range', increment: 51, weeks: '' }))).toBe(false);
   });
 
+  it('gives a stable code to a weight with more than 2 decimals', () => {
+    expect(issuesOf(slot({ mode: 'range', kg: 52.555, weeks: '' }))).toContainEqual({
+      path: ['kg'],
+      code: 'maxTwoDecimals',
+    });
+    expect(issuesOf(slot({ mode: 'range', increment: 2.555, weeks: '' }))).toContainEqual({
+      path: ['increment'],
+      code: 'maxTwoDecimals',
+    });
+  });
+
   it('holds the label and note lengths', () => {
     const range = { mode: 'range', weeks: '' };
     expect(ok(slot({ ...range, supersetGroup: 'a'.repeat(MAX_LABEL_CHARS) }))).toBe(true);

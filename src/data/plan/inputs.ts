@@ -128,8 +128,13 @@ export type Validated<T> = { ok: true; value: T } | { ok: false; issues: PlanEdi
 
 function issuesOf(error: z.ZodError): PlanEditIssue[] {
   return error.issues.map((issue) => {
-    const params = (issue as { params?: { line?: unknown } }).params;
-    const code = issue.code === 'custom' ? issue.message : issue.code;
+    const params = (issue as { params?: { line?: unknown; code?: unknown } }).params;
+    const code =
+      typeof params?.code === 'string'
+        ? params.code
+        : issue.code === 'custom'
+          ? issue.message
+          : issue.code;
     const path = issue.path.filter((p): p is string | number => typeof p !== 'symbol');
     return typeof params?.line === 'number' ? { path, code, line: params.line } : { path, code };
   });

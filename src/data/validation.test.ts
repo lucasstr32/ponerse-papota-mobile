@@ -82,6 +82,17 @@ describe('kg and increment', () => {
     expect(increment.safeParse(-1).success).toBe(false);
     expect(increment.safeParse(50.5).success).toBe(false);
   });
+
+  it('report more than 2 decimals with their message and a stable code', () => {
+    for (const result of [kg.safeParse(1.234), increment.safeParse(1.234)]) {
+      expect(result.success).toBe(false);
+      if (result.success) continue;
+      expect(result.error.issues[0]).toMatchObject({
+        message: 'At most 2 decimals',
+        params: { code: 'maxTwoDecimals' },
+      });
+    }
+  });
 });
 
 describe('refOneRm', () => {

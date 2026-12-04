@@ -30,19 +30,14 @@ export const MAX_ROUTINE_SLOTS = 300;
 /** The most kg a weight can hold. */
 export const MAX_KG = 1000;
 
+/** The issue of a number with more than 2 decimals; `code` is what the editor reports. */
+const twoDecimals = { message: 'At most 2 decimals', params: { code: 'maxTwoDecimals' } };
+
 /** kg of weight; negative means assistance. At most 2 decimals. */
-export const kg = z
-  .number()
-  .min(-200)
-  .max(MAX_KG)
-  .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
+export const kg = z.number().min(-200).max(MAX_KG).refine(maxTwoDecimals, twoDecimals);
 
 /** Plate or step increment in kg. At most 2 decimals. */
-export const increment = z
-  .number()
-  .min(0)
-  .max(50)
-  .refine(maxTwoDecimals, { message: 'At most 2 decimals' });
+export const increment = z.number().min(0).max(50).refine(maxTwoDecimals, twoDecimals);
 
 export function boundedInt(min: number, max: number) {
   return z.number().int().min(min).max(max);
