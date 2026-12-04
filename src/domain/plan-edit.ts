@@ -46,7 +46,7 @@ export const DEFAULT_BLOCK: BlockConfig = {
 /**
  * The block with another number of weeks: the RIR labels that were there stay, new weeks get
  * `fill`, and a deload week that is no longer inside the block becomes null. `weeks` outside
- * [1, 12] throws `RangeError`.
+ * 1..`MAX_BLOCK_WEEKS` throws `RangeError`.
  */
 export function resizeBlock(block: BlockConfig, weeks: number, fill = '2'): BlockConfig {
   if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_BLOCK_WEEKS) {
