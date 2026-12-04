@@ -242,6 +242,11 @@ describe('updateSlot and the restart of the progression', () => {
     expect(
       updateSlot(db, stored.uid, fieldsOf(stored, { weeks: '3x5@90' }), { now: LATER }),
     ).toEqual({ reset: false });
+    expect(db.select().from(slots).where(eq(slots.uid, stored.uid)).get()).toMatchObject({
+      weeks: '',
+      offsetKg: 5,
+      resetAt: null,
+    });
   });
 
   it('restarts for a new exercise, a new mode or a new kg', () => {
