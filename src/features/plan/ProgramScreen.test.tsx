@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert } from 'react-native';
+import type { TestInstance } from 'test-renderer';
 
 import { addDay, duplicateDay } from '@/data/plan/days';
 import { PlanEditError } from '@/data/plan/inputs';
@@ -87,6 +88,14 @@ async function press(name: string) {
   await fireEvent.press(button(name));
 }
 
+/** The scroll view around an element, as the renderer has it. */
+function scrollViewOf(element: TestInstance): TestInstance | null {
+  for (let node = element.parent; node; node = node.parent) {
+    if (node.type === 'RCTScrollView') return node;
+  }
+  return null;
+}
+
 /** The days of the seeded program, in order. */
 function dayRows() {
   return testDb.db
@@ -140,6 +149,13 @@ it('says so when the database fails', async () => {
 
 describe('adding and editing days', () => {
   const nameField = () => screen.getByLabelText(text.dayNameLabel);
+
+  it('lets the first tap reach Save while the keyboard is open', async () => {
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    await press(text.addDay);
+    expect(scrollViewOf(button(text.save))?.props.keyboardShouldPersistTaps).toBe('handled');
+  });
 
   it('adds a day last, with the proposed name and the chosen weekday', async () => {
     await renderScreen();

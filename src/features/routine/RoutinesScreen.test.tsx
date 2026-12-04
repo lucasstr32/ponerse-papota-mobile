@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
+import type { TestInstance } from 'test-renderer';
 
 import { exportRoutine, RoutineExportError } from '@/data/routine/export';
 import { parseRoutine } from '@/data/routine/format';
@@ -92,6 +93,14 @@ async function press(name: string) {
 }
 
 const NAME = 'Torso / Pierna — 4 días';
+
+/** The scroll view around an element, as the renderer has it. */
+function scrollViewOf(element: TestInstance): TestInstance | null {
+  for (let node = element.parent; node; node = node.parent) {
+    if (node.type === 'RCTScrollView') return node;
+  }
+  return null;
+}
 
 describe('the list', () => {
   it('says there are no routines', async () => {
@@ -319,6 +328,15 @@ describe('creating and opening', () => {
   async function startCreating() {
     await press(text.create);
   }
+
+  it('lets the first tap reach Create while the keyboard is open', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    expect(scrollViewOf(button(text.createConfirm))?.props.keyboardShouldPersistTaps).toBe(
+      'handled',
+    );
+  });
 
   it('creates the first routine as the active one, with the default block, and opens it', async () => {
     await renderScreen();

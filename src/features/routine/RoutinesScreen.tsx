@@ -293,7 +293,7 @@ export function RoutinesScreen({
       edges={['top', 'left', 'right']}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
           {text.title}
         </Text>
