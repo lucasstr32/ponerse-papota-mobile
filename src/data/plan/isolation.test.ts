@@ -198,6 +198,8 @@ interface Effect {
   programDays?: string;
   daySlots?: string[];
   added?: { kind: 'day' | 'slot'; id: string; parent: string };
+  /** The day or slot the operation placed somewhere else on purpose. */
+  moved?: string;
 }
 
 function apply(op: { kind: OpKind; a: number; b: number }, newId: () => string): Effect {
@@ -255,7 +257,7 @@ function apply(op: { kind: OpKind; a: number; b: number }, newId: () => string):
     case 'moveSlot':
       if (slot === undefined) return {};
       moveSlot(db, slot.uid, op.a % 5);
-      return { daySlots: [slot.dayId] };
+      return { daySlots: [slot.dayId], moved: slot.uid };
     case 'duplicateSlot':
       if (slot === undefined) return {};
       duplicateSlot(db, slot.uid, { newId });
@@ -279,7 +281,7 @@ function apply(op: { kind: OpKind; a: number; b: number }, newId: () => string):
     case 'moveDay':
       if (day === undefined) return {};
       moveDay(db, day.id, op.a % 4);
-      return { programDays: program.id };
+      return { programDays: program.id, moved: day.id };
     case 'duplicateDay':
       if (day === undefined) return {};
       return {
@@ -318,6 +320,20 @@ function positionsOf(programId: string): { days: number[]; slots: number[][] } {
   };
 }
 
+/** The ids of the days of each program and of the slots of each day, in order. */
+function orders(): Map<string, string[]> {
+  const result = new Map<string, string[]>();
+  for (const row of db.select().from(days).orderBy(asc(days.position), asc(days.id)).all()) {
+    const key = `p:${row.programId}`;
+    result.set(key, [...(result.get(key) ?? []), row.id]);
+  }
+  for (const row of db.select().from(slots).orderBy(asc(slots.position), asc(slots.uid)).all()) {
+    const key = `d:${row.dayId}`;
+    result.set(key, [...(result.get(key) ?? []), row.uid]);
+  }
+  return result;
+}
+
 const isContiguous = (values: readonly number[]) => values.every((value, i) => value === i);
 
 function isClean(programId: string): boolean {
@@ -338,7 +354,7 @@ function cleanPrograms(): Set<string> {
 }
 
 describe('any sequence of editor operations', () => {
-  const checked = { orders: 0, added: 0 };
+  const checked = { orders: 0, added: 0, relative: 0 };
 
   it('leaves the log, goals, exercises, alternatives and metadata as they were', () => {
     assert(
@@ -385,7 +401,8 @@ describe('any sequence of editor operations', () => {
           const before = untouched();
           // A backup may number its days and slots across programs; the editor keeps contiguous
           // the ones that were, and the ones it creates. Besides, every operation that succeeds in
-          // changing an order leaves what it touched numbered 0..n-1, with what it added last.
+          // changing an order leaves what it touched numbered 0..n-1, with what it added last,
+          // and keeps the relative order of what was already there (except what it moved).
           const initial = db
             .select({ id: programs.id })
             .from(programs)
@@ -397,11 +414,24 @@ describe('any sequence of editor operations', () => {
           const orderedDays = new Set<string>();
           for (const op of ops) {
             let effect: Effect;
+            const beforeOrders = orders();
             try {
               effect = apply(op, newId);
             } catch (error) {
               if (!(error instanceof PlanEditError)) throw error;
               continue;
+            }
+            const after = orders();
+            for (const [key, previous] of beforeOrders) {
+              const now = after.get(key);
+              if (now === undefined) continue;
+              const expected = previous.filter((id) => id !== effect.moved && now.includes(id));
+              const kept = now.filter((id) => id !== effect.moved && previous.includes(id));
+              expect(kept).toEqual(expected);
+              const touched =
+                key === `p:${effect.programDays}` ||
+                (key.startsWith('d:') && (effect.daySlots ?? []).includes(key.slice(2)));
+              if (touched && expected.length >= 2) checked.relative += 1;
             }
             if (effect.programDays !== undefined) orderedPrograms.add(effect.programDays);
             for (const dayId of effect.daySlots ?? []) orderedDays.add(dayId);
@@ -443,5 +473,6 @@ describe('any sequence of editor operations', () => {
     // The property looked at orders and at what was added, and not at nothing.
     expect(checked.orders).toBeGreaterThan(0);
     expect(checked.added).toBeGreaterThan(0);
+    expect(checked.relative).toBeGreaterThan(0);
   });
 });
