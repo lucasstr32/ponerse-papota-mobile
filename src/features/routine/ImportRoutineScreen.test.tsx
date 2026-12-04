@@ -382,7 +382,11 @@ describe('importing', () => {
     const doc = JSON.parse(withoutWeights()) as RoutineDocument;
     expect(doc.slots[1]!.mode).not.toBe('wave');
     await review(withoutWeights());
-    expect(field(1)).toBeTruthy();
+    const item = previewRoutineImport(testDb.db, validatedRoutine(doc)).startWeights.find(
+      (w) => w.slot === 1,
+    );
+    expect(item).toBeDefined();
+    expect(screen.getByLabelText(startWeightLabel(item!))).toBeTruthy();
     await type(0, '80');
     importMock.mockImplementation(() => {
       throw new RoutineImportError('weeksOutOfRange', 1);
