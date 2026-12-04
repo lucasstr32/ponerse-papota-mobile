@@ -43,11 +43,11 @@ export function moveItem<T>(items: readonly T[], from: number, to: number): T[] 
 }
 
 /** The block a new program starts with: 4 weeks, deload in the 4th. */
-export const DEFAULT_BLOCK: BlockConfig = {
+export const DEFAULT_BLOCK: Readonly<BlockConfig> = Object.freeze({
   weeks: 4,
   deloadWeek: 3,
-  rirByWeek: ['3', '2', '1–2', 'control'],
-};
+  rirByWeek: Object.freeze(['3', '2', '1–2', 'control']),
+});
 
 /**
  * The block with another number of weeks: the RIR labels that were there stay, new weeks get

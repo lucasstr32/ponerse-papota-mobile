@@ -144,6 +144,8 @@ describe('resizeBlock', () => {
       deloadWeek: 3,
       rirByWeek: ['3', '2', '1–2', 'control'],
     });
+    expect(Object.isFrozen(DEFAULT_BLOCK)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_BLOCK.rirByWeek)).toBe(true);
   });
 
   it('keeps the labels, fills the new weeks and drops a deload that falls outside', () => {
