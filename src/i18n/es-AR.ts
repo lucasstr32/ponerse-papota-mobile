@@ -1,9 +1,39 @@
 export const esAR = {
-  home: {
-    title: 'Gym Tracker',
-    empty: 'Todavía no hay una rutina cargada.',
-    backupLink: 'Copias de seguridad',
-    routinesLink: 'Rutinas',
+  tabs: {
+    train: 'Entrenar',
+    routine: 'Rutina',
+    more: 'Más',
+  },
+  train: {
+    title: 'Entrenar',
+    empty: 'Todavía no tenés rutinas.',
+    active: 'Rutina activa: {name}',
+    noActive: 'No tenés una rutina activa.',
+    goToRoutine: 'Ir a Rutina',
+  },
+  more: {
+    title: 'Más',
+    backup: 'Copias de seguridad',
+    about: 'Acerca de',
+    appName: 'Gym Tracker',
+    version: 'Versión {version}',
+    privacy: 'Funciona sin conexión. Tus datos quedan solo en este teléfono.',
+  },
+  plan: {
+    notFound: 'Esa rutina ya no existe.',
+    back: 'Volver',
+    loadFailed: 'No se pudo cargar la rutina.',
+    blockTitle: 'Bloque',
+    noBlock: 'Esta rutina no tiene un bloque.',
+    weeks: 'Semanas: {weeks}',
+    deload: 'Descarga en la semana {week}',
+    noDeload: 'Sin semana de descarga',
+    rir: 'RIR por semana: {rir}',
+    daysTitle: 'Días',
+    noDays: 'Esta rutina todavía no tiene días.',
+    exercises: 'Ejercicios: {count}',
+    noWeekday: 'Sin día',
+    weekdays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
   },
   startup: {
     loading: 'Preparando tus datos…',
@@ -101,7 +131,7 @@ export const esAR = {
       invalid: 'El archivo no es una rutina válida o está dañado. Tus datos no cambiaron.',
       notARoutine: 'El archivo no es una rutina de Gym Tracker. Tus datos no cambiaron.',
       isBackup:
-        'El archivo es una copia de seguridad, no una rutina. Para restaurarla, usá Copias de seguridad. Tus datos no cambiaron.',
+        'El archivo es una copia de seguridad, no una rutina. Para restaurarla, andá a Más > Copias de seguridad. Tus datos no cambiaron.',
       newerVersion:
         'La rutina es de una versión más nueva de la app. Actualizala para importarla. Tus datos no cambiaron.',
       unknownExercise:
