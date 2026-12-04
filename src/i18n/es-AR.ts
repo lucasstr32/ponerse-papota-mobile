@@ -47,6 +47,11 @@ export const esAR = {
     moveUp: 'Subir {name}',
     moveDown: 'Bajar {name}',
     moved: '{name}: lugar {n} de {total}.',
+    deleteDay: 'Borrar {name}',
+    deleteDayMessage:
+      'Se borra {name} con sus ejercicios. Tus sesiones registradas no cambian. No se puede deshacer.',
+    deleteDayConfirm: 'Sí, borrar {name}',
+    dayDeleted: 'Se borró {name}.',
     duplicate: 'Duplicar {name}',
     duplicated: 'Se duplicó {name}.',
     errors: {

@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase, type AppDatabase } from '@/data/db';
 import { newId as createId } from '@/data/ids';
-import { addDay, duplicateDay, moveDay, renameDay } from '@/data/plan/days';
+import { addDay, deleteDay, duplicateDay, moveDay, renameDay } from '@/data/plan/days';
 import { PlanEditError } from '@/data/plan/inputs';
 import { readProgramPlan, type ProgramPlan } from '@/data/plan/read';
 import { DayForm } from '@/features/plan/DayForm';
@@ -13,6 +13,7 @@ import { strings } from '@/i18n';
 import { blockLines, copyName, planErrorText, weekdayName } from '@/i18n/plan';
 import { fill } from '@/i18n/target-message';
 import { Button } from '@/ui/Button';
+import { ConfirmPanel } from '@/ui/ConfirmPanel';
 import { useThemeColors } from '@/ui/theme';
 
 const text = strings.plan;
@@ -46,6 +47,8 @@ export function ProgramScreen({
   const [optionsId, setOptionsId] = useState<string | null>(null);
   const [form, setForm] = useState<{ kind: 'add' } | { kind: 'edit'; dayId: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  // The day waiting for the confirmation to be deleted, if any.
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const running = useRef(false);
 
   // The provider of the latest render, read on focus without refreshing on every render.
@@ -113,6 +116,7 @@ export function ProgramScreen({
 
   function toggleOptions(id: string) {
     setForm(null);
+    setDeletingId(null);
     setOptionsId((current) => (current === id ? null : id));
   }
 
@@ -202,6 +206,22 @@ export function ProgramScreen({
                     }
                     onCancel={() => setForm(null)}
                   />
+                ) : deletingId === day.id ? (
+                  <ConfirmPanel
+                    message={fill(text.deleteDayMessage, { name: day.name })}
+                    confirmLabel={fill(text.deleteDayConfirm, { name: day.name })}
+                    cancelLabel={text.cancel}
+                    busy={busy}
+                    onConfirm={() =>
+                      void edit((db) => {
+                        deleteDay(db, day.id);
+                        setDeletingId(null);
+                        setOptionsId(null);
+                        return fill(text.dayDeleted, { name: day.name });
+                      })
+                    }
+                    onCancel={() => setDeletingId(null)}
+                  />
                 ) : optionsId === day.id ? (
                   <View style={styles.section}>
                     <Button
@@ -231,6 +251,12 @@ export function ProgramScreen({
                           return fill(text.duplicated, { name: day.name });
                         })
                       }
+                      disabled={busy}
+                    />
+                    <Button
+                      label={fill(text.deleteDay, { name: day.name })}
+                      variant="danger"
+                      onPress={() => setDeletingId(day.id)}
                       disabled={busy}
                     />
                   </View>

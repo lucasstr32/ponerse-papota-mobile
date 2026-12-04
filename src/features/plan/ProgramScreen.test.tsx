@@ -275,3 +275,35 @@ describe('reordering and duplicating days', () => {
     expect(order()).toHaveLength(4);
   });
 });
+
+describe('deleting a day', () => {
+  async function askToDelete(name: string) {
+    await screen.findByRole('header', { name: NAME });
+    await press(fill(text.dayOptions, { name }));
+    await press(fill(text.deleteDay, { name }));
+  }
+
+  it('deletes nothing when it is canceled', async () => {
+    await renderScreen();
+    await askToDelete('Torso A');
+    expect(screen.getByText(fill(text.deleteDayMessage, { name: 'Torso A' }))).toBeTruthy();
+    const before = dumpTables(testDb.sqlite);
+    await press(text.cancel);
+    expect(dumpTables(testDb.sqlite)).toEqual(before);
+    expect(screen.queryByText(fill(text.deleteDayMessage, { name: 'Torso A' }))).toBeNull();
+  });
+
+  it('deletes the day and leaves the positions in 0..2 once confirmed', async () => {
+    await renderScreen();
+    await askToDelete('Torso A');
+    expect(dayRows()).toHaveLength(4);
+    await press(fill(text.deleteDayConfirm, { name: 'Torso A' }));
+    expect(await screen.findByText(fill(text.dayDeleted, { name: 'Torso A' }))).toBeTruthy();
+    expect(dayRows().map((day) => [day.name, day.position])).toEqual([
+      ['Pierna A', 0],
+      ['Pierna B', 1],
+      ['Torso B', 2],
+    ]);
+    expect(screen.queryByText('Torso A')).toBeNull();
+  });
+});
