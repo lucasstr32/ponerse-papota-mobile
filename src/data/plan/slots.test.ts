@@ -12,7 +12,7 @@ import {
 } from 'fast-check';
 
 import { PROGRESSION_MODES, WARMUP_LEVELS } from '@/data/enums';
-import type { PlanEditError } from '@/data/plan/inputs';
+import { validateSlot, type PlanEditError } from '@/data/plan/inputs';
 import { counterIds, insertSession, planDb, type PlanDatabase } from '@/data/plan/plan.fixtures';
 import { readProgramPlan } from '@/data/plan/read';
 import { addSlot, deleteSlot, duplicateSlot, moveSlot, updateSlot } from '@/data/plan/slots';
@@ -22,10 +22,10 @@ import { parseRoutine, serializeRoutine } from '@/data/routine/format';
 import { exercises, slots } from '@/data/schema';
 import { dumpTables } from '@/data/test-db.fixtures';
 import { toLocalIso } from '@/data/time';
-import { MAX_ROUTINE_SLOTS } from '@/data/validation';
+import { MAX_ROUTINE_SLOTS, MAX_WAVE_WEEKS_CHARS } from '@/data/validation';
 import { slotHistory } from '@/domain/history';
 import type { SessionRecord } from '@/domain/types';
-import { formatWeeks, type WaveWeek } from '@/domain/weeks';
+import { formatWeeks, parseWeeks } from '@/domain/weeks';
 
 const LATER = new Date('2026-12-05T10:00:00.000Z');
 
@@ -393,17 +393,45 @@ describe('with gaps in the positions', () => {
 
 const cents = (min: number, max: number) => integer({ min, max }).map((n) => n / 100);
 const text = string({ maxLength: 12 });
-const weeksArb = array(
-  array(
+const spaceArb = constantFrom('', ' ');
+const rawSegmentArb = record({
+  sets: integer({ min: 1, max: 20 }),
+  x: constantFrom('x', 'X', '×'),
+  reps: constantFrom('5', '8-10', '8–10', 'máx', 'MAX'),
+  kg: cents(0, 100000).filter((kg) => kg === 0 || kg >= 0.01),
+  sep: constantFrom('.', ','),
+  s1: spaceArb,
+  s2: spaceArb,
+  s3: spaceArb,
+  s4: spaceArb,
+}).map(
+  ({ sets, x, reps, kg, sep, s1, s2, s3, s4 }) =>
+    `${sets}${s1}${x}${s2}${reps}${s3}@${s4}${String(kg).replace('.', sep)}`,
+);
+
+/**
+ * The weeks as someone writes them: any `x`, spaces, comma or point decimals, `+` with or without
+ * spaces, CRLF, a line that is not a week, spaces at the end, and padding up to the length limit.
+ */
+const rawWeeksArb = record({
+  lines: array(
     record({
-      sets: integer({ min: 1, max: 20 }),
-      reps: constantFrom('5', '8–10', 'máx'),
-      kg: cents(0, 100000).filter((kg) => kg === 0 || kg >= 0.01),
-    }).map((s) => ({ ...s, pct: false })),
-    { minLength: 1, maxLength: 3 },
+      segments: array(rawSegmentArb, { minLength: 1, maxLength: 3 }),
+      joiner: constantFrom(' + ', '+', ' +', '+ '),
+      tail: constantFrom('', ' ', '  '),
+    }).map(({ segments, joiner, tail }) => `${segments.join(joiner)}${tail}`),
+    { minLength: 1, maxLength: 12 },
   ),
-  { minLength: 1, maxLength: 12 },
-).map((weeks: WaveWeek[]) => formatWeeks(weeks));
+  junk: option(constantFrom('basura', '3x', '@@', '12'), { nil: null }),
+  eol: constantFrom('\n', '\r\n'),
+  padTo: option(integer({ min: 3500, max: MAX_WAVE_WEEKS_CHARS }), { nil: null }),
+}).map(({ lines, junk, eol, padTo }) => {
+  const all = junk === null ? lines : [...lines, junk];
+  let joined = all.join(eol);
+  if (padTo !== null)
+    joined += `${eol}${'·'.repeat(Math.max(0, padTo - joined.length - eol.length))}`;
+  return joined;
+});
 
 const slotInputArb = record({
   exerciseId: constantFrom('sq', 'bp', 'dl'),
@@ -418,17 +446,25 @@ const slotInputArb = record({
   supersetGroup: option(text, { nil: null }),
   rirTarget: option(text, { nil: null }),
   note: text,
-  weeks: weeksArb,
+  weeks: rawWeeksArb,
   autoDeload: boolean(),
-}).map(({ repExtra, ...rest }) => ({ ...rest, repMax: rest.repMin + repExtra }));
+})
+  .map(({ repExtra, ...rest }) => ({ ...rest, repMax: rest.repMin + repExtra }))
+  .filter((value) => validateSlot(value).ok);
 
 describe('what the editor saves can always be exported', () => {
   it('exports with and without weights and parses back', () => {
     const newId = counterIds('p');
+    let waves = 0;
+    let padded = 0;
     assert(
       property(slotInputArb, (value) => {
         const day = plan().days[0]!.id;
-        addSlot(db, day, value, { newId });
+        const { uid } = addSlot(db, day, value, { newId });
+        if (value.mode === 'wave') waves += 1;
+        if (value.weeks.length >= 3500) padded += 1;
+        const saved = db.select().from(slots).where(eq(slots.uid, uid)).get()!;
+        expect(saved.weeks).toBe(value.mode === 'wave' ? formatWeeks(parseWeeks(value.weeks)) : '');
         for (const includeWeights of [true, false]) {
           const doc = exportRoutine(db, fixture.programId, { includeWeights });
           const parsed = parseRoutine(serializeRoutine(doc));
@@ -440,5 +476,7 @@ describe('what the editor saves can always be exported', () => {
       }),
       { numRuns: 25 },
     );
+    expect(waves).toBeGreaterThan(0);
+    expect(padded).toBeGreaterThan(0);
   });
 });
