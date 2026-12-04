@@ -378,6 +378,24 @@ describe('importing', () => {
     expect(screen.queryByText(fill(t.weeksOutOfRangeField, { max: MAX_KG }))).toBeNull();
   });
 
+  it('does not blame the weight for weeks out of range in a slot that is not a cycle', async () => {
+    const doc = JSON.parse(withoutWeights()) as RoutineDocument;
+    expect(doc.slots[1]!.mode).not.toBe('wave');
+    await review(withoutWeights());
+    expect(field(1)).toBeTruthy();
+    await type(0, '80');
+    importMock.mockImplementation(() => {
+      throw new RoutineImportError('weeksOutOfRange', 1);
+    });
+    await press(t.importButton);
+    expect(
+      await screen.findByText(
+        fill(text.errors.weeksOutOfRangeImport, { exercise: 'Press banca', max: MAX_KG }),
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(fill(t.weeksOutOfRangeField, { max: MAX_KG }))).toBeNull();
+  });
+
   it('names the exercise by its name when a slot without a field has weeks too long', async () => {
     await review(
       withoutWeights((doc) => {
