@@ -4,6 +4,7 @@ import { Alert } from 'react-native';
 
 import { exportRoutine, RoutineExportError } from '@/data/routine/export';
 import { parseRoutine } from '@/data/routine/format';
+import { createProgram } from '@/data/plan/programs';
 import { blocks, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
@@ -401,5 +402,88 @@ describe('creating and opening', () => {
     );
     expect(await screen.findByRole('alert', { name: text.listFailed })).toBeTruthy();
     expect(screen.queryByText(text.empty)).toBeNull();
+  });
+});
+
+describe('renaming and choosing the active routine', () => {
+  const nameField = () => screen.getByLabelText(text.nameLabel);
+
+  function rows() {
+    return testDb.db.select().from(programs).all();
+  }
+
+  /** A second routine, not active. */
+  function addSecond() {
+    return createProgram(
+      testDb.db,
+      { name: 'Segunda', blockName: 'Bloque 1' },
+      { activate: false, now: NOW, newId: () => `second${++counter}` },
+    ).programId;
+  }
+
+  it('renames a routine in the database and in the list', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.rename, { name: NAME }));
+    expect(nameField().props.value).toBe(NAME);
+    await fireEvent.changeText(nameField(), 'Mi rutina');
+    await press(text.save);
+    await screen.findByText(fill(text.active, { name: 'Mi rutina' }));
+    expect(rows()[0]!.name).toBe('Mi rutina');
+    expect(screen.getByText(text.renamed)).toBeTruthy();
+  });
+
+  it('refuses an empty name and leaves the routine as it was', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.rename, { name: NAME }));
+    await fireEvent.changeText(nameField(), '  ');
+    await press(text.save);
+    expect(await screen.findByText(strings.plan.errors.nameEmpty)).toBeTruthy();
+    expect(rows()[0]!.name).toBe(NAME);
+  });
+
+  it('opens the options of one routine at a time, with their state', async () => {
+    seed();
+    addSecond();
+    await renderScreen();
+    await screen.findByText('Segunda');
+    const first = button(fill(text.options, { name: NAME }));
+    expect(first.props.accessibilityState?.expanded ?? first.props['aria-expanded']).toBe(false);
+    await press(fill(text.options, { name: NAME }));
+    expect(button(fill(text.options, { name: NAME })).props.accessibilityState.expanded).toBe(true);
+    await press(fill(text.options, { name: 'Segunda' }));
+    expect(screen.queryByRole('button', { name: fill(text.rename, { name: NAME }) })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: fill(text.rename, { name: 'Segunda' }) }),
+    ).toBeTruthy();
+  });
+
+  it('makes the chosen routine the only active one', async () => {
+    seed();
+    const secondId = addSecond();
+    await renderScreen();
+    await screen.findByText('Segunda');
+    await press(fill(text.options, { name: 'Segunda' }));
+    expect(screen.queryByRole('button', { name: fill(text.useActive, { name: NAME }) })).toBeNull();
+    await press(fill(text.useActive, { name: 'Segunda' }));
+    await screen.findByText(fill(text.active, { name: 'Segunda' }));
+    expect(
+      rows()
+        .filter((program) => program.active)
+        .map((program) => program.id),
+    ).toEqual([secondId]);
+    expect(screen.getByText(fill(text.nowActive, { name: 'Segunda' }))).toBeTruthy();
+    expect(screen.queryByText(fill(text.active, { name: NAME }))).toBeNull();
+  });
+
+  it('hints how to choose one when there are routines but none is active', async () => {
+    addSecond();
+    await renderScreen();
+    expect(await screen.findByText(text.noActive)).toBeTruthy();
   });
 });

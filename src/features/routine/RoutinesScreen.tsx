@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase, type AppDatabase } from '@/data/db';
 import { newId as createId } from '@/data/ids';
-import { createProgram } from '@/data/plan/programs';
+import { createProgram, renameProgram, setActiveProgram } from '@/data/plan/programs';
 import { MAX_NAME_CHARS } from '@/data/validation';
 import {
   exportRoutine,
@@ -39,6 +39,48 @@ export interface RoutinesScreenProps {
   newId?: () => string;
 }
 
+interface NameFormProps {
+  value: string;
+  onChange: (value: string) => void;
+  error: string | null;
+  busy: boolean;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** The name field with its error and its two buttons, for creating and for renaming. */
+function NameForm({
+  value,
+  onChange,
+  error,
+  busy,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+}: NameFormProps) {
+  const colors = useThemeColors();
+  return (
+    <View style={styles.section}>
+      <Text style={{ color: colors.text }}>{text.nameLabel}</Text>
+      <TextInput
+        accessibilityLabel={text.nameLabel}
+        value={value}
+        onChangeText={onChange}
+        maxLength={MAX_NAME_CHARS}
+        editable={!busy}
+        style={[
+          styles.input,
+          { color: colors.text, borderColor: error ? colors.danger : colors.muted },
+        ]}
+      />
+      {error ? <Text style={{ color: colors.danger }}>{error}</Text> : null}
+      <Button label={confirmLabel} onPress={onConfirm} disabled={busy} />
+      <Button label={text.cancel} variant="plain" onPress={onCancel} disabled={busy} />
+    </View>
+  );
+}
+
 /** Lists the programs and shares one of them as a routine file. */
 export function RoutinesScreen({
   database = startDatabase as () => Promise<AppDatabase<unknown>>,
@@ -52,7 +94,12 @@ export function RoutinesScreen({
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const [listFailed, setListFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
+  // The form that is open, if any: one at a time, in the list or at its top.
+  const [form, setForm] = useState<{ kind: 'create' } | { kind: 'rename'; id: string } | null>(
+    null,
+  );
+  // The program whose options are open, if any.
+  const [optionsId, setOptionsId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const running = useRef(false);
@@ -139,11 +186,45 @@ export function RoutinesScreen({
     });
   }
 
-  function openCreate() {
-    setCreating(true);
-    setDraft('');
+  function openForm(next: NonNullable<typeof form>, initial: string) {
+    setForm(next);
+    setDraft(initial);
     setFieldError(null);
     setMessage(null);
+  }
+
+  function toggleOptions(id: string) {
+    setForm(null);
+    setOptionsId((current) => (current === id ? null : id));
+  }
+
+  function rename(program: ProgramListItem) {
+    return run(async () => {
+      try {
+        const db = await database();
+        renameProgram(db, program.id, { name: draft });
+        setForm(null);
+        setItems(listPrograms(db));
+        show(text.renamed);
+      } catch (error) {
+        if (__DEV__) console.warn('[routine]', error);
+        setFieldError(planErrorText(error));
+      }
+    });
+  }
+
+  function activate(program: ProgramListItem) {
+    return run(async () => {
+      try {
+        const db = await database();
+        setActiveProgram(db, program.id);
+        setItems(listPrograms(db));
+        show(fill(text.nowActive, { name: program.name }));
+      } catch (error) {
+        if (__DEV__) console.warn('[routine]', error);
+        show(planErrorText(error), true);
+      }
+    });
   }
 
   function create() {
@@ -156,7 +237,7 @@ export function RoutinesScreen({
           { name: draft, blockName: strings.plan.defaultBlockName },
           { activate: !listPrograms(db).some((program) => program.active), now: now(), newId },
         );
-        setCreating(false);
+        setForm(null);
         setFieldError(null);
         setItems(listPrograms(db));
         router.push({ pathname: '/program/[programId]', params: { programId } });
@@ -217,32 +298,30 @@ export function RoutinesScreen({
           <Text style={{ color: colors.text }}>{text.empty}</Text>
         ) : null}
 
-        {creating ? (
-          <View style={styles.section}>
-            <Text style={{ color: colors.text }}>{text.nameLabel}</Text>
-            <TextInput
-              accessibilityLabel={text.nameLabel}
-              value={draft}
-              onChangeText={setDraft}
-              maxLength={MAX_NAME_CHARS}
-              editable={!busy}
-              style={[
-                styles.input,
-                { color: colors.text, borderColor: fieldError ? colors.danger : colors.muted },
-              ]}
-            />
-            {fieldError ? <Text style={{ color: colors.danger }}>{fieldError}</Text> : null}
-            <Button label={text.createConfirm} onPress={() => void create()} disabled={busy} />
-            <Button
-              label={text.cancel}
-              variant="plain"
-              onPress={() => setCreating(false)}
-              disabled={busy}
-            />
-          </View>
+        {form?.kind === 'create' ? (
+          <NameForm
+            value={draft}
+            onChange={setDraft}
+            error={fieldError}
+            busy={busy}
+            confirmLabel={text.createConfirm}
+            onConfirm={() => void create()}
+            onCancel={() => setForm(null)}
+          />
         ) : (
-          <Button label={text.create} onPress={openCreate} disabled={busy} />
+          <Button
+            label={text.create}
+            onPress={() => {
+              setOptionsId(null);
+              openForm({ kind: 'create' }, '');
+            }}
+            disabled={busy}
+          />
         )}
+
+        {items !== null && items.length > 0 && !items.some((program) => program.active) ? (
+          <Text style={{ color: colors.muted }}>{text.noActive}</Text>
+        ) : null}
 
         {(items ?? []).map((program) => (
           <View key={program.id} style={styles.section}>
@@ -267,6 +346,41 @@ export function RoutinesScreen({
               disabled={busy || program.days === 0}
             />
             {program.days === 0 ? <Text style={{ color: colors.muted }}>{text.noDays}</Text> : null}
+            <Button
+              label={fill(text.options, { name: program.name })}
+              variant="plain"
+              expanded={optionsId === program.id}
+              onPress={() => toggleOptions(program.id)}
+              disabled={busy}
+            />
+            {form?.kind === 'rename' && form.id === program.id ? (
+              <NameForm
+                value={draft}
+                onChange={setDraft}
+                error={fieldError}
+                busy={busy}
+                confirmLabel={text.save}
+                onConfirm={() => void rename(program)}
+                onCancel={() => setForm(null)}
+              />
+            ) : optionsId === program.id ? (
+              <View style={styles.section}>
+                <Button
+                  label={fill(text.rename, { name: program.name })}
+                  variant="plain"
+                  onPress={() => openForm({ kind: 'rename', id: program.id }, program.name)}
+                  disabled={busy}
+                />
+                {program.active ? null : (
+                  <Button
+                    label={fill(text.useActive, { name: program.name })}
+                    variant="plain"
+                    onPress={() => void activate(program)}
+                    disabled={busy}
+                  />
+                )}
+              </View>
+            ) : null}
           </View>
         ))}
 

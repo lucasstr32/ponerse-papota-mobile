@@ -133,6 +133,13 @@ export const esAR = {
     createConfirm: 'Crear',
     cancel: 'Cancelar',
     open: 'Abrir {name}',
+    options: 'Opciones de {name}',
+    rename: 'Renombrar {name}',
+    save: 'Guardar',
+    renamed: 'Rutina renombrada.',
+    useActive: 'Usar {name} como activa',
+    nowActive: '{name} es ahora tu rutina activa.',
+    noActive: 'No tenés una rutina activa. Abrí las opciones de una para usarla como activa.',
     days: 'Días: {count}',
     noDays: 'Agregale al menos un día para poder compartirla.',
     weeksTooLongShare:
