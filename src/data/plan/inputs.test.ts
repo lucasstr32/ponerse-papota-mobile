@@ -16,6 +16,8 @@ import {
   MAX_LABEL_CHARS,
   MAX_NAME_CHARS,
   MAX_NOTE_CHARS,
+  MAX_REPS,
+  MAX_SETS,
 } from '@/data/validation';
 import { DEFAULT_BLOCK, resizeBlock } from '@/domain/plan-edit';
 
@@ -50,6 +52,14 @@ describe('the block week limit', () => {
     expect(MAX_BLOCK_WEEKS).toBe(12);
     expect(resizeBlock(DEFAULT_BLOCK, MAX_BLOCK_WEEKS).weeks).toBe(MAX_BLOCK_WEEKS);
     expect(() => resizeBlock(DEFAULT_BLOCK, MAX_BLOCK_WEEKS + 1)).toThrow(RangeError);
+  });
+});
+
+describe('the set and rep limits', () => {
+  it('are the numbers of the schema', () => {
+    // The CHECK constraints of the schema hold the same numbers.
+    expect(MAX_SETS).toBe(20);
+    expect(MAX_REPS).toBe(999);
   });
 });
 

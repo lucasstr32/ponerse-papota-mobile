@@ -12,6 +12,8 @@ import {
   MAX_LABEL_CHARS,
   MAX_NAME_CHARS,
   MAX_NOTE_CHARS,
+  MAX_REPS,
+  MAX_SETS,
   MAX_WAVE_WEEKS_CHARS,
   restSeconds,
   reps,
@@ -68,8 +70,8 @@ export const blockInput = z
 
 const WEEKS_LIMITS = {
   maxWeeks: MAX_BLOCK_WEEKS,
-  maxSets: 20,
-  maxReps: 999,
+  maxSets: MAX_SETS,
+  maxReps: MAX_REPS,
   minKg: MIN_WAVE_VALUE,
   maxKg: MAX_KG,
 };
