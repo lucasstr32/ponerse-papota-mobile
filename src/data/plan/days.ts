@@ -27,12 +27,16 @@ function programDays<R>(db: AppDatabase<R>, programId: string) {
     .all();
 }
 
-/** Writes positions 0..n-1 in the order of `ids`, touching only the days that change. */
-function writeDayOrder<R>(db: AppDatabase<R>, ids: readonly string[]): void {
+/**
+ * Writes positions 0..n-1 to the days of the program, in the order of `ids`, touching only the
+ * days that change.
+ */
+function writeDayOrder<R>(db: AppDatabase<R>, programId: string, ids: readonly string[]): void {
   const current = new Map(
     db
       .select({ id: days.id, position: days.position })
       .from(days)
+      .where(eq(days.programId, programId))
       .all()
       .map((row) => [row.id, row.position]),
   );
@@ -91,7 +95,7 @@ export function moveDay<R>(db: AppDatabase<R>, dayId: string, toIndex: number): 
     } catch {
       throw new PlanEditError('invalid', [{ path: ['toIndex'], code: 'out_of_bounds' }]);
     }
-    writeDayOrder(tx, moved);
+    writeDayOrder(tx, day.programId, moved);
   });
 }
 
@@ -147,7 +151,7 @@ export function duplicateDay<R>(
     });
     const ids = siblings.map((row) => row.id);
     ids.splice(ids.indexOf(dayId) + 1, 0, copyId);
-    writeDayOrder(tx, ids);
+    writeDayOrder(tx, original.programId, ids);
     return { dayId: copyId };
   });
 }
@@ -159,6 +163,7 @@ export function deleteDay<R>(db: AppDatabase<R>, dayId: string): void {
     tx.delete(days).where(eq(days.id, dayId)).run();
     writeDayOrder(
       tx,
+      day.programId,
       programDays(tx, day.programId).map((row) => row.id),
     );
   });
