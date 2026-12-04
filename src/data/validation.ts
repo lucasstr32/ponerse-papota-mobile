@@ -53,8 +53,8 @@ export { MAX_BLOCK_WEEKS };
 export const weeks = boundedInt(1, MAX_BLOCK_WEEKS);
 
 /**
- * The longest weekly wave text of a slot, in characters. A block has at most 12 weeks (`weeks`);
- * 12 lines of about 75 characters take about 900. The rest is room for the `+` and decimals that
+ * The longest weekly wave text of a slot, in characters. A block has at most `MAX_BLOCK_WEEKS`
+ * weeks (`weeks`); that many lines of about 75 characters take about 900. The rest is room for the `+` and decimals that
  * rewriting adds; import and export check the rewritten text against this limit.
  */
 export const MAX_WAVE_WEEKS_CHARS = 4000;
