@@ -52,7 +52,8 @@ function requireRoomForSlots<R>(db: AppDatabase<R>, programId: string, extra: nu
 }
 
 /**
- * Adds a slot at the end of a day. It throws `PlanEditError`, before writing: `invalid` for the
+ * Adds a slot last in a day and numbers the slots of the day 0..n-1 (a restored copy may leave
+ * gaps). It throws `PlanEditError`, before writing: `invalid` for the
  * input, `notFound` for the day, `exerciseUnavailable` for a missing or archived exercise and
  * `tooManySlots` at 300 in the program.
  */
@@ -69,18 +70,17 @@ export function addSlot<R>(
     requireAvailableExercise(tx, value.exerciseId);
     requireRoomForSlots(tx, day.programId, 1);
     const uid = newId();
-    tx.insert(slots)
-      .values(
-        slotRow.parse({
-          ...value,
-          uid,
-          dayId,
-          position: daySlots(tx, dayId).length,
-          offsetKg: 0,
-          resetAt: null,
-        }),
-      )
-      .run();
+    const rows = daySlots(tx, dayId);
+    const row = slotRow.parse({
+      ...value,
+      uid,
+      dayId,
+      position: rows.length,
+      offsetKg: 0,
+      resetAt: null,
+    });
+    tx.insert(slots).values(row).run();
+    writeSlotOrder(tx, [...rows, row]);
     return { uid };
   });
 }

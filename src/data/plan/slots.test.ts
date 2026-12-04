@@ -302,6 +302,49 @@ describe('moveSlot, duplicateSlot and deleteSlot', () => {
   });
 });
 
+describe('with gaps in the positions', () => {
+  /** The slots of the second day, numbered 1, 4, 7, ... as a restored copy can leave them. */
+  function spreadSlots(): string[] {
+    const uids = plan().days[1]!.slots.map((slot) => slot.uid);
+    uids.forEach((uid, i) => {
+      db.update(slots)
+        .set({ position: i * 3 + 1 })
+        .where(eq(slots.uid, uid))
+        .run();
+    });
+    return uids;
+  }
+  const order = () => plan().days[1]!.slots.map((slot) => slot.uid);
+
+  it('addSlot adds the slot last and numbers the slots 0..n-1', () => {
+    const uids = spreadSlots();
+    const { uid } = addSlot(db, plan().days[1]!.id, input(), { newId: counterIds('n') });
+    expect(order()).toEqual([...uids, uid]);
+    expect(dayPositions(1)).toEqual(Array.from({ length: uids.length + 1 }, (_, i) => i));
+  });
+
+  it('duplicateSlot puts the copy right after the original and numbers the slots 0..n-1', () => {
+    const uids = spreadSlots();
+    const { uid } = duplicateSlot(db, uids[1]!, { newId: counterIds('n') });
+    expect(order()).toEqual([uids[0], uids[1], uid, ...uids.slice(2)]);
+    expect(dayPositions(1)).toEqual(Array.from({ length: uids.length + 1 }, (_, i) => i));
+  });
+
+  it('moveSlot moves the slot and numbers the slots 0..n-1', () => {
+    const uids = spreadSlots();
+    moveSlot(db, uids.at(-1)!, 0);
+    expect(order()).toEqual([uids.at(-1), ...uids.slice(0, -1)]);
+    expect(dayPositions(1)).toEqual(uids.map((_, i) => i));
+  });
+
+  it('deleteSlot closes the gap and numbers the slots 0..n-1', () => {
+    const uids = spreadSlots();
+    deleteSlot(db, uids[1]!);
+    expect(order()).toEqual(uids.filter((uid) => uid !== uids[1]));
+    expect(dayPositions(1)).toEqual(uids.slice(1).map((_, i) => i));
+  });
+});
+
 const cents = (min: number, max: number) => integer({ min, max }).map((n) => n / 100);
 const text = string({ maxLength: 12 });
 const weeksArb = array(
