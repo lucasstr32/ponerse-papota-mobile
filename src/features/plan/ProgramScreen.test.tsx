@@ -5,6 +5,8 @@ import type { TestInstance } from 'test-renderer';
 
 import { addDay, duplicateDay } from '@/data/plan/days';
 import { PlanEditError } from '@/data/plan/inputs';
+import { insertSession } from '@/data/plan/plan.fixtures';
+import { readProgramPlan } from '@/data/plan/read';
 import { blocks, days, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
@@ -321,6 +323,33 @@ describe('deleting a day', () => {
       ['Torso B', 2],
     ]);
     expect(screen.queryByText('Torso A')).toBeNull();
+  });
+
+  it('does not touch the sessions already logged', async () => {
+    const day = readProgramPlan(testDb.db, programId())!.days[1]!;
+    expect(day.name).toBe('Torso A');
+    const slot = day.slots[0]!;
+    insertSession(testDb.db, {
+      id: 'logged',
+      createdAt: '2026-11-30T09:00:00.000-03:00',
+      programId: programId(),
+      dayId: day.id,
+      dayName: day.name,
+      finished: true,
+      entries: [{ slotUid: slot.uid, exerciseId: slot.exerciseId, kg: 100, reps: 6 }],
+      adjustments: [slot.uid],
+    });
+    const logged = () => {
+      const dump = dumpTables(testDb.sqlite);
+      return [dump.sessions, dump.entries, dump.set_logs, dump.adjustment_logs];
+    };
+    const before = logged();
+    for (const rows of before) expect(rows).not.toHaveLength(0);
+    await renderScreen();
+    await askToDelete('Torso A');
+    await press(fill(text.deleteDayConfirm, { name: 'Torso A' }));
+    expect(await screen.findByText(fill(text.dayDeleted, { name: 'Torso A' }))).toBeTruthy();
+    expect(logged()).toEqual(before);
   });
 });
 

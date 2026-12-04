@@ -5,10 +5,10 @@ import type { TestInstance } from 'test-renderer';
 
 import { exportRoutine, RoutineExportError } from '@/data/routine/export';
 import { parseRoutine } from '@/data/routine/format';
-import { minimalBackup } from '@/data/backup/backup.fixtures';
-import { insertLog } from '@/data/backup/roundtrip.fixtures';
+import { insertSession } from '@/data/plan/plan.fixtures';
 import { createProgram } from '@/data/plan/programs';
-import { blocks, exercises, programs } from '@/data/schema';
+import { readProgramPlan } from '@/data/plan/read';
+import { blocks, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
 import {
@@ -573,21 +573,25 @@ describe('deleting', () => {
 
   it('does not touch the sessions already logged', async () => {
     seed();
-    testDb.db.insert(exercises).values(minimalBackup().exercises).run();
-    insertLog(testDb.db, {
-      ...minimalBackup(),
-      programs: [],
-      blocks: [],
-      days: [],
-      slots: [],
-      goals: [],
+    const program = testDb.db.select().from(programs).get()!;
+    const day = readProgramPlan(testDb.db, program.id)!.days[0]!;
+    const slot = day.slots[0]!;
+    insertSession(testDb.db, {
+      id: 'logged',
+      createdAt: '2026-11-30T09:00:00.000-03:00',
+      programId: program.id,
+      dayId: day.id,
+      dayName: day.name,
+      finished: true,
+      entries: [{ slotUid: slot.uid, exerciseId: slot.exerciseId, kg: 100, reps: 6 }],
+      adjustments: [slot.uid],
     });
     const logged = () => {
       const dump = dumpTables(testDb.sqlite);
       return [dump.sessions, dump.entries, dump.set_logs, dump.adjustment_logs];
     };
     const before = logged();
-    expect(before[0]).not.toHaveLength(0);
+    for (const rows of before) expect(rows).not.toHaveLength(0);
     await renderScreen();
     await screen.findByText(fill(text.active, { name: NAME }));
     await press(fill(text.options, { name: NAME }));
