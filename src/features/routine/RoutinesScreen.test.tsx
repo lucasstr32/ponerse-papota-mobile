@@ -4,7 +4,7 @@ import { Alert } from 'react-native';
 
 import { exportRoutine, RoutineExportError } from '@/data/routine/export';
 import { parseRoutine } from '@/data/routine/format';
-import { programs } from '@/data/schema';
+import { blocks, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
 import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
@@ -298,5 +298,108 @@ describe('development tools and logs', () => {
       flags.__DEV__ = previous;
     }
     expect(info).not.toHaveBeenCalled();
+  });
+});
+
+describe('creating and opening', () => {
+  const nameField = () => screen.getByLabelText(text.nameLabel);
+
+  function rows() {
+    return testDb.db.select().from(programs).all();
+  }
+
+  async function startCreating() {
+    await press(text.create);
+  }
+
+  it('creates the first routine as the active one, with the default block, and opens it', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    await fireEvent.changeText(nameField(), 'Fuerza');
+    await press(text.createConfirm);
+    await screen.findByText(fill(text.active, { name: 'Fuerza' }));
+    const [program] = rows();
+    expect(program).toMatchObject({ name: 'Fuerza', active: true });
+    const [block] = testDb.db.select().from(blocks).all();
+    expect(block).toMatchObject({ programId: program!.id, name: 'Bloque 1', weeks: 4 });
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/program/[programId]',
+      params: { programId: program!.id },
+    });
+  });
+
+  it('creates a routine that does not take the place of the active one', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await startCreating();
+    await fireEvent.changeText(nameField(), 'Otra');
+    await press(text.createConfirm);
+    await screen.findByText('Otra');
+    expect(
+      rows()
+        .filter((program) => program.active)
+        .map((program) => program.name),
+    ).toEqual([NAME]);
+    expect(rows().find((program) => program.name === 'Otra')?.active).toBe(false);
+  });
+
+  it.each(['', '   '])('refuses the name "%s" and writes nothing', async (value) => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    await fireEvent.changeText(nameField(), value);
+    await press(text.createConfirm);
+    expect(await screen.findByText(strings.plan.errors.nameEmpty)).toBeTruthy();
+    expect(rows()).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('limits the length of the name', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    expect(nameField().props.maxLength).toBe(100);
+    await fireEvent.changeText(nameField(), 'a'.repeat(101));
+    await press(text.createConfirm);
+    expect(
+      await screen.findByText(fill(strings.plan.errors.nameTooLong, { max: 100 })),
+    ).toBeTruthy();
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('writes nothing when the form is canceled', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    await fireEvent.changeText(nameField(), 'Fuerza');
+    await press(text.cancel);
+    expect(screen.queryByLabelText(text.nameLabel)).toBeNull();
+    expect(rows()).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('opens a routine and tells how many days it has', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    expect(screen.getByText(fill(text.days, { count: 4 }))).toBeTruthy();
+    await press(fill(text.open, { name: NAME }));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/program/[programId]',
+      params: { programId: rows()[0]!.id },
+    });
+  });
+
+  it('does not say there are no routines when the list fails', async () => {
+    await render(
+      <RoutinesScreen
+        database={() => Promise.reject(new Error('no database'))}
+        files={{ shareRoutineText: share }}
+      />,
+    );
+    expect(await screen.findByRole('alert', { name: text.listFailed })).toBeTruthy();
+    expect(screen.queryByText(text.empty)).toBeNull();
   });
 });

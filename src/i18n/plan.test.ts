@@ -1,4 +1,34 @@
-import { blockLines, weekdayName } from './plan';
+import { blockLines, planErrorText, weekdayName } from './plan';
+
+import { PlanEditError, type PlanEditErrorCode } from '@/data/plan/inputs';
+
+describe('planErrorText', () => {
+  const expected = {
+    notFound: 'Esa rutina ya no existe.',
+    invalid: 'No se pudo guardar. Probá de nuevo.',
+    tooManyDays: 'No se pudo guardar. Probá de nuevo.',
+    tooManySlots: 'No se pudo guardar. Probá de nuevo.',
+    exerciseUnavailable: 'No se pudo guardar. Probá de nuevo.',
+  } satisfies Record<PlanEditErrorCode, string>;
+
+  it.each(Object.entries(expected))('tells about %s', (code, text) => {
+    expect(planErrorText(new PlanEditError(code as PlanEditErrorCode))).toBe(text);
+  });
+
+  it('asks for a name when it is empty', () => {
+    const error = new PlanEditError('invalid', [{ path: ['name'], code: 'too_small' }]);
+    expect(planErrorText(error)).toBe('Escribí un nombre.');
+  });
+
+  it('gives the limit when the name is too long', () => {
+    const error = new PlanEditError('invalid', [{ path: ['name'], code: 'too_big' }]);
+    expect(planErrorText(error)).toBe('Hasta 100 caracteres.');
+  });
+
+  it('gives the generic text to anything else', () => {
+    expect(planErrorText(new Error('boom'))).toBe('No se pudo guardar. Probá de nuevo.');
+  });
+});
 
 describe('weekdayName', () => {
   it('names Monday to Sunday for 1 to 7', () => {

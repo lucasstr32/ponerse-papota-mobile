@@ -33,6 +33,13 @@ export const esAR = {
     noDays: 'Esta rutina todavía no tiene días.',
     exercises: 'Ejercicios: {count}',
     noWeekday: 'Sin día',
+    defaultBlockName: 'Bloque 1',
+    errors: {
+      nameEmpty: 'Escribí un nombre.',
+      nameTooLong: 'Hasta {max} caracteres.',
+      gone: 'Esa rutina ya no existe.',
+      saveFailed: 'No se pudo guardar. Probá de nuevo.',
+    },
     weekdays: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'],
   },
   startup: {
@@ -121,6 +128,12 @@ export const esAR = {
     shared: 'Rutina lista para enviar: {name}.',
     shareFailed: 'No se pudo preparar la rutina para compartir.',
     listFailed: 'No se pudieron cargar tus rutinas.',
+    create: 'Crear rutina',
+    nameLabel: 'Nombre de la rutina',
+    createConfirm: 'Crear',
+    cancel: 'Cancelar',
+    open: 'Abrir {name}',
+    days: 'Días: {count}',
     noDays: 'Agregale al menos un día para poder compartirla.',
     weeksTooLongShare:
       'Las semanas de un ejercicio son demasiado largas para compartir esta rutina.',

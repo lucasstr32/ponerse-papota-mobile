@@ -1,10 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase, type AppDatabase } from '@/data/db';
 import { newId as createId } from '@/data/ids';
+import { createProgram } from '@/data/plan/programs';
+import { MAX_NAME_CHARS } from '@/data/validation';
 import {
   exportRoutine,
   listPrograms,
@@ -15,6 +17,7 @@ import { parseRoutine, serializeRoutine } from '@/data/routine/format';
 import { loadDevRoutineSample } from '@/features/routine/dev-tools';
 import { routineFileName, shareRoutineText, type ShareResult } from '@/features/routine/files';
 import { strings } from '@/i18n';
+import { planErrorText } from '@/i18n/plan';
 import { fill } from '@/i18n/target-message';
 import { Button } from '@/ui/Button';
 import { useThemeColors } from '@/ui/theme';
@@ -48,6 +51,10 @@ export function RoutinesScreen({
   const [includeWeights, setIncludeWeights] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
+  const [listFailed, setListFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const running = useRef(false);
 
   function show(value: string, error = false) {
@@ -63,10 +70,11 @@ export function RoutinesScreen({
   const refresh = useCallback(async () => {
     try {
       setItems(listPrograms(await latestDatabase.current()));
+      setListFailed(false);
     } catch (error) {
       if (__DEV__) console.warn('[routine]', error);
       setItems([]);
-      setMessage({ text: text.listFailed, error: true });
+      setListFailed(true);
     }
   }, []);
 
@@ -131,6 +139,34 @@ export function RoutinesScreen({
     });
   }
 
+  function openCreate() {
+    setCreating(true);
+    setDraft('');
+    setFieldError(null);
+    setMessage(null);
+  }
+
+  function create() {
+    return run(async () => {
+      try {
+        const db = await database();
+        // It becomes the active one only if there is none, so that a new routine never takes over.
+        const { programId } = createProgram(
+          db,
+          { name: draft, blockName: strings.plan.defaultBlockName },
+          { activate: !listPrograms(db).some((program) => program.active), now: now(), newId },
+        );
+        setCreating(false);
+        setFieldError(null);
+        setItems(listPrograms(db));
+        router.push({ pathname: '/program/[programId]', params: { programId } });
+      } catch (error) {
+        if (__DEV__) console.warn('[routine]', error);
+        setFieldError(planErrorText(error));
+      }
+    });
+  }
+
   function loadSample() {
     return run(async () => {
       try {
@@ -171,15 +207,60 @@ export function RoutinesScreen({
           </Text>
         </View>
 
-        {items !== null && items.length === 0 ? (
+        {listFailed ? (
+          <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+            {text.listFailed}
+          </Text>
+        ) : null}
+
+        {items !== null && items.length === 0 && !listFailed ? (
           <Text style={{ color: colors.text }}>{text.empty}</Text>
         ) : null}
+
+        {creating ? (
+          <View style={styles.section}>
+            <Text style={{ color: colors.text }}>{text.nameLabel}</Text>
+            <TextInput
+              accessibilityLabel={text.nameLabel}
+              value={draft}
+              onChangeText={setDraft}
+              maxLength={MAX_NAME_CHARS}
+              editable={!busy}
+              style={[
+                styles.input,
+                { color: colors.text, borderColor: fieldError ? colors.danger : colors.muted },
+              ]}
+            />
+            {fieldError ? <Text style={{ color: colors.danger }}>{fieldError}</Text> : null}
+            <Button label={text.createConfirm} onPress={() => void create()} disabled={busy} />
+            <Button
+              label={text.cancel}
+              variant="plain"
+              onPress={() => setCreating(false)}
+              disabled={busy}
+            />
+          </View>
+        ) : (
+          <Button label={text.create} onPress={openCreate} disabled={busy} />
+        )}
 
         {(items ?? []).map((program) => (
           <View key={program.id} style={styles.section}>
             <Text style={[styles.subtitle, { color: colors.text }]}>
               {program.active ? fill(text.active, { name: program.name }) : program.name}
             </Text>
+            <Text style={{ color: colors.muted }}>{fill(text.days, { count: program.days })}</Text>
+            <Button
+              label={fill(text.open, { name: program.name })}
+              variant="plain"
+              onPress={() =>
+                router.push({
+                  pathname: '/program/[programId]',
+                  params: { programId: program.id },
+                })
+              }
+              disabled={busy}
+            />
             <Button
               label={fill(text.share, { name: program.name })}
               onPress={() => void share(program)}
@@ -236,4 +317,5 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   switchLabel: { flex: 1, fontSize: 16 },
+  input: { minHeight: 48, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, fontSize: 16 },
 });
