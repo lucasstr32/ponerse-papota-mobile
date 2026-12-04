@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { MAX_BLOCK_WEEKS } from '@/domain/plan-edit';
+
 /** ISO 8601 date and time with a numeric offset. `Z` is rejected: local time is what counts. */
 export const localDateTime = z.iso
   .datetime({ offset: true, precision: 3 })
@@ -48,8 +50,7 @@ export function boundedInt(min: number, max: number) {
 
 export const sets = boundedInt(1, 20);
 export const reps = boundedInt(1, 999);
-/** The most weeks a block can have. */
-export const MAX_BLOCK_WEEKS = 12;
+export { MAX_BLOCK_WEEKS };
 export const weeks = boundedInt(1, MAX_BLOCK_WEEKS);
 
 /**

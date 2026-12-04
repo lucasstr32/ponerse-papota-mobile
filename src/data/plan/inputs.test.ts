@@ -17,6 +17,7 @@ import {
   MAX_NAME_CHARS,
   MAX_NOTE_CHARS,
 } from '@/data/validation';
+import { DEFAULT_BLOCK, resizeBlock } from '@/domain/plan-edit';
 
 function slot(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
@@ -45,8 +46,10 @@ const issuesOf = (input: unknown) => {
 };
 
 describe('the block week limit', () => {
-  it('is the one the domain resizes to', () => {
+  it('is the one resizeBlock accepts and the block input holds', () => {
     expect(MAX_BLOCK_WEEKS).toBe(12);
+    expect(resizeBlock(DEFAULT_BLOCK, MAX_BLOCK_WEEKS).weeks).toBe(MAX_BLOCK_WEEKS);
+    expect(() => resizeBlock(DEFAULT_BLOCK, MAX_BLOCK_WEEKS + 1)).toThrow(RangeError);
   });
 });
 

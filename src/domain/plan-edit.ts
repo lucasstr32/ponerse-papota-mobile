@@ -1,8 +1,8 @@
 import type { BlockConfig, ProgressionMode } from './types';
 import { formatWeeks, parseWeeks } from './weeks';
 
-/** The most weeks a block can have. The data layer holds the same number as `MAX_BLOCK_WEEKS`. */
-const MAX_WEEKS = 12;
+/** The most weeks a block can have. */
+export const MAX_BLOCK_WEEKS = 12;
 
 /** The fields of a slot whose change restarts its progression. */
 export interface ProgressionFields {
@@ -49,8 +49,8 @@ export const DEFAULT_BLOCK: BlockConfig = {
  * [1, 12] throws `RangeError`.
  */
 export function resizeBlock(block: BlockConfig, weeks: number, fill = '2'): BlockConfig {
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_WEEKS) {
-    throw new RangeError('A block has between 1 and 12 weeks');
+  if (!Number.isInteger(weeks) || weeks < 1 || weeks > MAX_BLOCK_WEEKS) {
+    throw new RangeError(`A block has between 1 and ${MAX_BLOCK_WEEKS} weeks`);
   }
   return {
     weeks,
