@@ -339,6 +339,7 @@ describe('moveSlot, duplicateSlot and deleteSlot', () => {
     const total = () => plan().days.reduce((sum, d) => sum + d.slots.length, 0);
     const missing = MAX_ROUTINE_SLOTS - total();
     for (let i = 0; i < missing; i += 1) addSlot(db, day, input({ exerciseId: 'sq' }), options);
+    expect(total()).toBe(MAX_ROUTINE_SLOTS);
     expect(() => duplicateSlot(db, squatSlot().uid, options)).toThrow(
       expect.objectContaining({ code: 'tooManySlots' }),
     );
