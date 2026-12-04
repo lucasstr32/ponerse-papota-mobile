@@ -5,12 +5,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase, type AppDatabase } from '@/data/db';
 import { newId as createId } from '@/data/ids';
-import { addDay, renameDay } from '@/data/plan/days';
+import { addDay, duplicateDay, moveDay, renameDay } from '@/data/plan/days';
 import { PlanEditError } from '@/data/plan/inputs';
 import { readProgramPlan, type ProgramPlan } from '@/data/plan/read';
 import { DayForm } from '@/features/plan/DayForm';
 import { strings } from '@/i18n';
-import { blockLines, planErrorText, weekdayName } from '@/i18n/plan';
+import { blockLines, copyName, planErrorText, weekdayName } from '@/i18n/plan';
 import { fill } from '@/i18n/target-message';
 import { Button } from '@/ui/Button';
 import { useThemeColors } from '@/ui/theme';
@@ -96,6 +96,14 @@ export function ProgramScreen({
     }
   }
 
+  /** Moves a day to another place; its options stay open so that it can be moved again. */
+  function move(day: { id: string; name: string }, to: number, total: number) {
+    return edit((db) => {
+      moveDay(db, day.id, to);
+      return fill(text.moved, { name: day.name, n: to + 1, total });
+    });
+  }
+
   function openForm(next: NonNullable<typeof form>) {
     setOptionsId(null);
     setForm(next);
@@ -166,7 +174,7 @@ export function ProgramScreen({
           {plan.days.length === 0 ? (
             <Text style={{ color: colors.text }}>{text.noDays}</Text>
           ) : (
-            plan.days.map((day) => (
+            plan.days.map((day, index) => (
               <View key={day.id} style={styles.day}>
                 <Text style={[styles.dayName, { color: colors.text }]}>{day.name}</Text>
                 <Text style={{ color: colors.muted }}>{weekdayName(day.weekday)}</Text>
@@ -200,6 +208,29 @@ export function ProgramScreen({
                       label={fill(text.editDay, { name: day.name })}
                       variant="plain"
                       onPress={() => openForm({ kind: 'edit', dayId: day.id })}
+                      disabled={busy}
+                    />
+                    <Button
+                      label={fill(text.moveUp, { name: day.name })}
+                      variant="plain"
+                      onPress={() => void move(day, index - 1, plan.days.length)}
+                      disabled={busy || index === 0}
+                    />
+                    <Button
+                      label={fill(text.moveDown, { name: day.name })}
+                      variant="plain"
+                      onPress={() => void move(day, index + 1, plan.days.length)}
+                      disabled={busy || index === plan.days.length - 1}
+                    />
+                    <Button
+                      label={fill(text.duplicate, { name: day.name })}
+                      variant="plain"
+                      onPress={() =>
+                        void edit((db) => {
+                          duplicateDay(db, day.id, { name: copyName(day.name), newId });
+                          return fill(text.duplicated, { name: day.name });
+                        })
+                      }
                       disabled={busy}
                     />
                   </View>

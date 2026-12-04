@@ -44,6 +44,11 @@ export const esAR = {
     dayUpdated: 'Día actualizado.',
     dayOptions: 'Opciones de {name}',
     editDay: 'Editar {name}',
+    moveUp: 'Subir {name}',
+    moveDown: 'Bajar {name}',
+    moved: '{name}: lugar {n} de {total}.',
+    duplicate: 'Duplicar {name}',
+    duplicated: 'Se duplicó {name}.',
     errors: {
       nameEmpty: 'Escribí un nombre.',
       nameTooLong: 'Hasta {max} caracteres.',

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert } from 'react-native';
 
-import { addDay } from '@/data/plan/days';
+import { addDay, duplicateDay } from '@/data/plan/days';
 import { PlanEditError } from '@/data/plan/inputs';
 import { blocks, days, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
@@ -20,10 +20,13 @@ import { fill } from '@/i18n/target-message';
 jest.mock('@/data/db', () => ({ startDatabase: jest.fn() }));
 jest.mock('@/data/plan/days', () => {
   const actual = jest.requireActual<typeof import('@/data/plan/days')>('@/data/plan/days');
-  return { ...actual, addDay: jest.fn(actual.addDay) };
+  return {
+    ...actual,
+    addDay: jest.fn(actual.addDay),
+    duplicateDay: jest.fn(actual.duplicateDay),
+  };
 });
-const actualAddDay =
-  jest.requireActual<typeof import('@/data/plan/days')>('@/data/plan/days').addDay;
+const actualDays = jest.requireActual<typeof import('@/data/plan/days')>('@/data/plan/days');
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
@@ -47,7 +50,9 @@ beforeEach(async () => {
   (useLocalSearchParams as jest.Mock).mockReturnValue({ programId: programId() });
   (router.back as jest.Mock).mockClear();
   (addDay as jest.Mock).mockReset();
-  (addDay as jest.Mock).mockImplementation(actualAddDay);
+  (addDay as jest.Mock).mockImplementation(actualDays.addDay);
+  (duplicateDay as jest.Mock).mockReset();
+  (duplicateDay as jest.Mock).mockImplementation(actualDays.duplicateDay);
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
@@ -196,5 +201,77 @@ describe('adding and editing days', () => {
     expect(await screen.findByText(text.dayUpdated)).toBeTruthy();
     expect(dayRows()[0]).toMatchObject({ name: 'Piernas', weekday: null });
     expect(screen.getByText('Piernas')).toBeTruthy();
+  });
+});
+
+describe('reordering and duplicating days', () => {
+  const order = () => dayRows().map((day) => day.name);
+
+  async function openOptions(name: string) {
+    await screen.findByRole('header', { name: NAME });
+    await press(fill(text.dayOptions, { name }));
+  }
+
+  it('disables "up" on the first day and "down" on the last', async () => {
+    await renderScreen();
+    await openOptions('Pierna A');
+    expect(
+      screen.getByRole('button', { name: fill(text.moveUp, { name: 'Pierna A' }) }),
+    ).toBeDisabled();
+    await press(fill(text.dayOptions, { name: 'Torso B' }));
+    expect(
+      screen.getByRole('button', { name: fill(text.moveDown, { name: 'Torso B' }) }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: fill(text.moveUp, { name: 'Torso B' }) }),
+    ).toBeEnabled();
+  });
+
+  it('moves a day down, announces its new place and keeps its options open', async () => {
+    await renderScreen();
+    await openOptions('Pierna A');
+    await press(fill(text.moveDown, { name: 'Pierna A' }));
+    expect(
+      await screen.findByText(fill(text.moved, { name: 'Pierna A', n: 2, total: 4 })),
+    ).toBeTruthy();
+    expect(order()).toEqual(['Torso A', 'Pierna A', 'Pierna B', 'Torso B']);
+    expect(
+      screen.getByRole('button', { name: fill(text.moveUp, { name: 'Pierna A' }) }),
+    ).toBeEnabled();
+  });
+
+  it('moves a day up', async () => {
+    await renderScreen();
+    await openOptions('Pierna B');
+    await press(fill(text.moveUp, { name: 'Pierna B' }));
+    await screen.findByText(fill(text.moved, { name: 'Pierna B', n: 2, total: 4 }));
+    expect(order()).toEqual(['Pierna A', 'Pierna B', 'Torso A', 'Torso B']);
+  });
+
+  it('duplicates a day right after it, with no weekday and the same exercises', async () => {
+    await renderScreen();
+    await openOptions('Pierna A');
+    await press(fill(text.duplicate, { name: 'Pierna A' }));
+    await screen.findByText(fill(text.duplicated, { name: 'Pierna A' }));
+    expect(order()).toEqual(['Pierna A', 'Pierna A (copia)', 'Torso A', 'Pierna B', 'Torso B']);
+    expect(dayRows()[1]!.weekday).toBeNull();
+    expect(screen.getByText('Pierna A (copia)')).toBeTruthy();
+    expect(screen.getAllByText('Sin día')).toHaveLength(1);
+    expect(screen.getAllByText('Ejercicios: 7')).toHaveLength(5);
+  });
+
+  it.each(['tooManyDays', 'tooManySlots'] as const)('says why a copy fails: %s', async (code) => {
+    (duplicateDay as jest.Mock).mockImplementation(() => {
+      throw new PlanEditError(code);
+    });
+    await renderScreen();
+    await openOptions('Pierna A');
+    await press(fill(text.duplicate, { name: 'Pierna A' }));
+    const expected =
+      code === 'tooManyDays'
+        ? fill(text.errors.tooManyDays, { max: 30 })
+        : fill(text.errors.tooManySlots, { max: 300 });
+    expect(await screen.findByRole('alert', { name: expected })).toBeTruthy();
+    expect(order()).toHaveLength(4);
   });
 });
