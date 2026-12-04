@@ -5,7 +5,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { startDatabase, type AppDatabase } from '@/data/db';
 import { newId as createId } from '@/data/ids';
-import { createProgram, renameProgram, setActiveProgram } from '@/data/plan/programs';
+import {
+  createProgram,
+  deleteProgram,
+  renameProgram,
+  setActiveProgram,
+} from '@/data/plan/programs';
 import { MAX_NAME_CHARS } from '@/data/validation';
 import {
   exportRoutine,
@@ -20,6 +25,7 @@ import { strings } from '@/i18n';
 import { planErrorText } from '@/i18n/plan';
 import { fill } from '@/i18n/target-message';
 import { Button } from '@/ui/Button';
+import { ConfirmPanel } from '@/ui/ConfirmPanel';
 import { useThemeColors } from '@/ui/theme';
 
 const text = strings.routine;
@@ -100,6 +106,8 @@ export function RoutinesScreen({
   );
   // The program whose options are open, if any.
   const [optionsId, setOptionsId] = useState<string | null>(null);
+  // The program waiting for the confirmation to be deleted, if any.
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [fieldError, setFieldError] = useState<string | null>(null);
   const running = useRef(false);
@@ -193,8 +201,26 @@ export function RoutinesScreen({
     setMessage(null);
   }
 
+  function remove(program: ProgramListItem) {
+    return run(async () => {
+      try {
+        const db = await database();
+        deleteProgram(db, program.id);
+        setDeletingId(null);
+        setOptionsId(null);
+        setItems(listPrograms(db));
+        show(fill(text.deleted, { name: program.name }));
+      } catch (error) {
+        if (__DEV__) console.warn('[routine]', error);
+        setDeletingId(null);
+        show(planErrorText(error), true);
+      }
+    });
+  }
+
   function toggleOptions(id: string) {
     setForm(null);
+    setDeletingId(null);
     setOptionsId((current) => (current === id ? null : id));
   }
 
@@ -363,6 +389,15 @@ export function RoutinesScreen({
                 onConfirm={() => void rename(program)}
                 onCancel={() => setForm(null)}
               />
+            ) : deletingId === program.id ? (
+              <ConfirmPanel
+                message={fill(text.deleteMessage, { name: program.name })}
+                confirmLabel={fill(text.deleteConfirm, { name: program.name })}
+                cancelLabel={text.cancel}
+                busy={busy}
+                onConfirm={() => void remove(program)}
+                onCancel={() => setDeletingId(null)}
+              />
             ) : optionsId === program.id ? (
               <View style={styles.section}>
                 <Button
@@ -379,6 +414,12 @@ export function RoutinesScreen({
                     disabled={busy}
                   />
                 )}
+                <Button
+                  label={fill(text.delete, { name: program.name })}
+                  variant="danger"
+                  onPress={() => setDeletingId(program.id)}
+                  disabled={busy}
+                />
               </View>
             ) : null}
           </View>

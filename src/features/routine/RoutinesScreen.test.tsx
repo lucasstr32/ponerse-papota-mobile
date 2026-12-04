@@ -4,11 +4,18 @@ import { Alert } from 'react-native';
 
 import { exportRoutine, RoutineExportError } from '@/data/routine/export';
 import { parseRoutine } from '@/data/routine/format';
+import { minimalBackup } from '@/data/backup/backup.fixtures';
+import { insertLog } from '@/data/backup/roundtrip.fixtures';
 import { createProgram } from '@/data/plan/programs';
-import { blocks, programs } from '@/data/schema';
+import { blocks, exercises, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
-import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import {
+  applyMigrations,
+  createTestDatabase,
+  dumpTables,
+  type TestDatabase,
+} from '@/data/test-db.fixtures';
 import type { ShareResult } from '@/features/routine/files';
 import { RoutinesScreen } from '@/features/routine/RoutinesScreen';
 import { strings } from '@/i18n';
@@ -485,5 +492,90 @@ describe('renaming and choosing the active routine', () => {
     addSecond();
     await renderScreen();
     expect(await screen.findByText(text.noActive)).toBeTruthy();
+  });
+});
+
+describe('deleting', () => {
+  const rowCount = (table: string) =>
+    (testDb.sqlite.exec(`SELECT COUNT(*) FROM ${table}`)[0]?.values[0]?.[0] ?? 0) as number;
+
+  async function askToDelete() {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.delete, { name: NAME }));
+  }
+
+  it('shows the confirmation in the screen and deletes nothing by itself', async () => {
+    await askToDelete();
+    expect(screen.getByText(fill(text.deleteMessage, { name: NAME }))).toBeTruthy();
+    expect(button(fill(text.deleteConfirm, { name: NAME }))).toBeTruthy();
+    expect(rowCount('programs')).toBe(1);
+  });
+
+  it('keeps everything when it is canceled', async () => {
+    await askToDelete();
+    const before = dumpTables(testDb.sqlite);
+    await press(text.cancel);
+    expect(dumpTables(testDb.sqlite)).toEqual(before);
+    expect(screen.queryByText(fill(text.deleteMessage, { name: NAME }))).toBeNull();
+    expect(screen.getByText(fill(text.active, { name: NAME }))).toBeTruthy();
+  });
+
+  it('deletes the program with its blocks, days and slots once confirmed', async () => {
+    await askToDelete();
+    await press(fill(text.deleteConfirm, { name: NAME }));
+    expect(await screen.findByText(fill(text.deleted, { name: NAME }))).toBeTruthy();
+    for (const table of ['programs', 'blocks', 'days', 'slots']) expect(rowCount(table)).toBe(0);
+    expect(screen.queryByText(fill(text.active, { name: NAME }))).toBeNull();
+  });
+
+  it('leaves no active routine when the active one is deleted, and says so', async () => {
+    seed();
+    createProgram(
+      testDb.db,
+      { name: 'Segunda', blockName: 'Bloque 1' },
+      { activate: false, now: NOW, newId: () => `second${++counter}` },
+    );
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.delete, { name: NAME }));
+    await press(fill(text.deleteConfirm, { name: NAME }));
+    expect(await screen.findByText(text.noActive)).toBeTruthy();
+    expect(
+      testDb.db
+        .select()
+        .from(programs)
+        .all()
+        .filter((p) => p.active),
+    ).toHaveLength(0);
+  });
+
+  it('does not touch the sessions already logged', async () => {
+    seed();
+    testDb.db.insert(exercises).values(minimalBackup().exercises).run();
+    insertLog(testDb.db, {
+      ...minimalBackup(),
+      programs: [],
+      blocks: [],
+      days: [],
+      slots: [],
+      goals: [],
+    });
+    const logged = () => {
+      const dump = dumpTables(testDb.sqlite);
+      return [dump.sessions, dump.entries, dump.set_logs, dump.adjustment_logs];
+    };
+    const before = logged();
+    expect(before[0]).not.toHaveLength(0);
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.delete, { name: NAME }));
+    await press(fill(text.deleteConfirm, { name: NAME }));
+    await screen.findByText(fill(text.deleted, { name: NAME }));
+    expect(logged()).toEqual(before);
   });
 });

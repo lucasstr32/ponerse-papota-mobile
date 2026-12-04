@@ -137,6 +137,11 @@ export const esAR = {
     rename: 'Renombrar {name}',
     save: 'Guardar',
     renamed: 'Rutina renombrada.',
+    delete: 'Borrar {name}',
+    deleteMessage:
+      'Se borran {name}, sus días y su bloque. Tus sesiones registradas no cambian. No se puede deshacer.',
+    deleteConfirm: 'Sí, borrar {name}',
+    deleted: 'Se borró {name}.',
     useActive: 'Usar {name} como activa',
     nowActive: '{name} es ahora tu rutina activa.',
     noActive: 'No tenés una rutina activa. Abrí las opciones de una para usarla como activa.',
