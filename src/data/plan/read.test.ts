@@ -49,7 +49,7 @@ describe('readProgramPlan', () => {
     expect(readProgramPlan(fixture.testDb.db, 'nope')).toBeNull();
   });
 
-  it('gives block null for a program with no block, and no days for one with none', () => {
+  it('gives block null for a program with no block', () => {
     const { db } = fixture.testDb;
     db.delete(blocks).where(eq(blocks.programId, fixture.programId)).run();
     expect(readProgramPlan(db, fixture.programId)!.block).toBeNull();

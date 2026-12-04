@@ -20,7 +20,7 @@ function daySlots<R>(db: AppDatabase<R>, dayId: string): SlotRecord[] {
     .all();
 }
 
-/** Writes positions 0..n-1 in the order of `uids`, touching only the slots that change. */
+/** Writes positions 0..n-1 in the order of `rows`, touching only the slots that change. */
 function writeSlotOrder<R>(db: AppDatabase<R>, rows: readonly SlotRecord[]): void {
   rows.forEach((row, position) => {
     if (row.position !== position) {
