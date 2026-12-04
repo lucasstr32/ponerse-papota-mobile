@@ -532,6 +532,13 @@ describe('deleting', () => {
     expect(rowCount('programs')).toBe(1);
   });
 
+  it('closes the confirmation when a routine is being created', async () => {
+    await askToDelete();
+    await press(text.create);
+    expect(screen.queryByText(fill(text.deleteMessage, { name: NAME }))).toBeNull();
+    expect(screen.getByLabelText(text.nameLabel)).toBeTruthy();
+  });
+
   it('keeps everything when it is canceled', async () => {
     await askToDelete();
     const before = dumpTables(testDb.sqlite);

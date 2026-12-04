@@ -325,6 +325,17 @@ describe('deleting a day', () => {
     expect(screen.queryByText('Torso A')).toBeNull();
   });
 
+  it.each([text.addDay, text.editBlock])(
+    'closes the delete confirmation when %s opens',
+    async (opener) => {
+      await renderScreen();
+      await askToDelete('Torso A');
+      await press(opener);
+      expect(screen.queryByText(fill(text.deleteDayMessage, { name: 'Torso A' }))).toBeNull();
+      expect(button(text.save)).toBeTruthy();
+    },
+  );
+
   it('does not touch the sessions already logged', async () => {
     const day = readProgramPlan(testDb.db, programId())!.days[1]!;
     expect(day.name).toBe('Torso A');

@@ -195,6 +195,7 @@ export function RoutinesScreen({
   }
 
   function openForm(next: NonNullable<typeof form>, initial: string) {
+    setDeletingId(null);
     setForm(next);
     setDraft(initial);
     setFieldError(null);

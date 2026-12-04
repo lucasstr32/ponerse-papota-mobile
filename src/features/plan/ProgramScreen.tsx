@@ -117,6 +117,7 @@ export function ProgramScreen({
 
   function openForm(next: NonNullable<typeof form>) {
     setOptionsId(null);
+    setDeletingId(null);
     setForm(next);
     setFormError(null);
     setBlockIssues([]);
