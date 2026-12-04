@@ -10,7 +10,7 @@ import { PlanEditError, type PlanEditIssue } from '@/data/plan/inputs';
 import { saveBlock } from '@/data/plan/programs';
 import { readProgramPlan, type ProgramPlan } from '@/data/plan/read';
 import { DEFAULT_BLOCK } from '@/domain/plan-edit';
-import { BlockEditor } from '@/features/plan/BlockEditor';
+import { BlockEditor, issueField } from '@/features/plan/BlockEditor';
 import { DayForm } from '@/features/plan/DayForm';
 import { strings } from '@/i18n';
 import { blockLines, copyName, planErrorText, weekdayName } from '@/i18n/plan';
@@ -98,8 +98,13 @@ export function ProgramScreen({
     } catch (error) {
       if (__DEV__) console.warn('[plan]', error);
       const onField = error instanceof PlanEditError && error.code === 'invalid';
-      if (onField && form?.kind === 'block') setBlockIssues(error.issues);
-      else if (onField && form !== null) setFormError(planErrorText(error));
+      if (onField && form?.kind === 'block') {
+        setBlockIssues(error.issues);
+        // An issue the editor has no field for would leave the failure unexplained.
+        if (!error.issues.some((issue) => issueField(issue) !== null)) {
+          setMessage({ text: planErrorText(error), error: true });
+        }
+      } else if (onField && form !== null) setFormError(planErrorText(error));
       else setMessage({ text: planErrorText(error), error: true });
     } finally {
       running.current = false;

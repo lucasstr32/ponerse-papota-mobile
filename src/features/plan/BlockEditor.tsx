@@ -32,10 +32,17 @@ export interface BlockEditorProps {
 
 const WEEK_NUMBERS = Array.from({ length: MAX_BLOCK_WEEKS }, (_, i) => i + 1);
 
-function issueFor(issues: PlanEditIssue[], field: string, index?: number): string | null {
-  const issue = issues.find(
-    (item) => item.path[0] === field && (index === undefined || item.path[1] === index),
-  );
+/** The field of the editor an issue is shown next to, or null if the editor has none for it. */
+export function issueField(issue: PlanEditIssue): string | null {
+  const [field, index] = issue.path;
+  if (field === 'name') return 'name';
+  if (field === 'rirByWeek' && typeof index === 'number') return `rirByWeek.${index}`;
+  return null;
+}
+
+function issueFor(issues: PlanEditIssue[], key: string, edited: string[]): string | null {
+  if (edited.includes(key)) return null;
+  const issue = issues.find((item) => issueField(item) === key);
   return issue ? planIssueText(issue) : null;
 }
 
@@ -53,21 +60,40 @@ export function BlockEditor({ initial, busy, issues, onSave, onCancel }: BlockEd
     });
   }
 
+  // The fields edited since the last failed attempt hide their issue; each failure brings a new
+  // array, so the next attempt shows them all again.
+  const [edited, setEdited] = useState<{ after: PlanEditIssue[]; fields: string[] }>({
+    after: issues,
+    fields: [],
+  });
+  const editedFields = edited.after === issues ? edited.fields : [];
+
+  function touch(key: string) {
+    setEdited((current) => {
+      const fields = current.after === issues ? current.fields : [];
+      return { after: issues, fields: fields.includes(key) ? fields : [...fields, key] };
+    });
+  }
+
   function setRir(index: number, value: string) {
+    touch(`rirByWeek.${index}`);
     setDraft((current) => ({
       ...current,
       rirByWeek: current.rirByWeek.map((rir, i) => (i === index ? value : rir)),
     }));
   }
 
-  const nameError = issueFor(issues, 'name');
+  const nameError = issueFor(issues, 'name', editedFields);
   return (
     <View style={styles.form}>
       <Text style={{ color: colors.text }}>{text.blockNameLabel}</Text>
       <TextInput
         accessibilityLabel={text.blockNameLabel}
         value={draft.name}
-        onChangeText={(name) => setDraft((current) => ({ ...current, name }))}
+        onChangeText={(name) => {
+          touch('name');
+          setDraft((current) => ({ ...current, name }));
+        }}
         maxLength={MAX_NAME_CHARS}
         editable={!busy}
         style={[
@@ -105,7 +131,7 @@ export function BlockEditor({ initial, busy, issues, onSave, onCancel }: BlockEd
       />
 
       {draft.rirByWeek.map((rir, index) => {
-        const error = issueFor(issues, 'rirByWeek', index);
+        const error = issueFor(issues, `rirByWeek.${index}`, editedFields);
         return (
           <View key={index} style={styles.form}>
             <Text style={{ color: colors.text }}>{fill(text.rirLabel, { n: index + 1 })}</Text>

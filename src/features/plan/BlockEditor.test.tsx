@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { BlockEditor, type BlockDraft } from '@/features/plan/BlockEditor';
+import type { PlanEditIssue } from '@/data/plan/inputs';
+import { BlockEditor, issueField, type BlockDraft } from '@/features/plan/BlockEditor';
 import { strings } from '@/i18n';
 import { fill } from '@/i18n/target-message';
 
@@ -86,6 +87,42 @@ it('shows each issue next to its field', async () => {
   expect(screen.getByText(fill(text.errors.rirEmpty, { n: 2 }))).toBeTruthy();
   expect(screen.getByText(text.errors.nameEmpty)).toBeTruthy();
   expect(screen.queryByText(fill(text.errors.rirEmpty, { n: 1 }))).toBeNull();
+});
+
+const ISSUES: PlanEditIssue[] = [
+  { path: ['rirByWeek', 1], code: 'too_small' },
+  { path: ['name'], code: 'too_small' },
+];
+
+it('hides the issue of a field once it is edited, and keeps the others', async () => {
+  await renderEditor({ issues: ISSUES }).result;
+  await fireEvent.changeText(rirField(2), '1');
+  expect(screen.queryByText(fill(text.errors.rirEmpty, { n: 2 }))).toBeNull();
+  expect(screen.getByText(text.errors.nameEmpty)).toBeTruthy();
+});
+
+it('shows the issues of a new attempt again', async () => {
+  const element = (issues: PlanEditIssue[]) => (
+    <BlockEditor
+      initial={INITIAL}
+      busy={false}
+      issues={issues}
+      onSave={jest.fn()}
+      onCancel={jest.fn()}
+    />
+  );
+  await render(element(ISSUES));
+  await fireEvent.changeText(rirField(2), '1');
+  expect(screen.queryByText(fill(text.errors.rirEmpty, { n: 2 }))).toBeNull();
+  await screen.rerender(element([...ISSUES]));
+  expect(screen.getByText(fill(text.errors.rirEmpty, { n: 2 }))).toBeTruthy();
+});
+
+it('knows which issues have a field in the editor', () => {
+  expect(issueField({ path: ['weeks'], code: 'too_big' })).toBeNull();
+  expect(issueField({ path: ['rirByWeek'], code: 'too_small' })).toBeNull();
+  expect(issueField({ path: ['rirByWeek', 2], code: 'too_small' })).toBe('rirByWeek.2');
+  expect(issueField({ path: ['name'], code: 'too_small' })).toBe('name');
 });
 
 it('cancels without saving', async () => {

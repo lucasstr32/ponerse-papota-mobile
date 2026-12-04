@@ -6,6 +6,7 @@ import type { TestInstance } from 'test-renderer';
 import { addDay, duplicateDay } from '@/data/plan/days';
 import { PlanEditError } from '@/data/plan/inputs';
 import { insertSession } from '@/data/plan/plan.fixtures';
+import { saveBlock } from '@/data/plan/programs';
 import { readProgramPlan } from '@/data/plan/read';
 import { blocks, days, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
@@ -29,6 +30,12 @@ jest.mock('@/data/plan/days', () => {
     duplicateDay: jest.fn(actual.duplicateDay),
   };
 });
+jest.mock('@/data/plan/programs', () => {
+  const actual = jest.requireActual<typeof import('@/data/plan/programs')>('@/data/plan/programs');
+  return { ...actual, saveBlock: jest.fn(actual.saveBlock) };
+});
+const actualPrograms =
+  jest.requireActual<typeof import('@/data/plan/programs')>('@/data/plan/programs');
 const actualDays = jest.requireActual<typeof import('@/data/plan/days')>('@/data/plan/days');
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
@@ -56,6 +63,8 @@ beforeEach(async () => {
   (addDay as jest.Mock).mockImplementation(actualDays.addDay);
   (duplicateDay as jest.Mock).mockReset();
   (duplicateDay as jest.Mock).mockImplementation(actualDays.duplicateDay);
+  (saveBlock as jest.Mock).mockReset();
+  (saveBlock as jest.Mock).mockImplementation(actualPrograms.saveBlock);
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
@@ -403,6 +412,21 @@ describe('editing the block', () => {
     const before = dumpTables(testDb.sqlite);
     await press(text.save);
     expect(await screen.findByText(fill(text.errors.rirEmpty, { n: 2 }))).toBeTruthy();
+    expect(dumpTables(testDb.sqlite)).toEqual(before);
+    await fireEvent.changeText(screen.getByLabelText(fill(text.rirLabel, { n: 2 })), '1');
+    expect(screen.queryByText(fill(text.errors.rirEmpty, { n: 2 }))).toBeNull();
+  });
+
+  it('says when the block cannot be saved for a reason with no field', async () => {
+    (saveBlock as jest.Mock).mockImplementation(() => {
+      throw new PlanEditError('invalid', [{ path: ['weeks'], code: 'too_big' }]);
+    });
+    await renderScreen();
+    await screen.findByRole('header', { name: NAME });
+    const before = dumpTables(testDb.sqlite);
+    await press(text.editBlock);
+    await press(text.save);
+    expect(await screen.findByRole('alert', { name: text.errors.saveFailed })).toBeTruthy();
     expect(dumpTables(testDb.sqlite)).toEqual(before);
   });
 });
