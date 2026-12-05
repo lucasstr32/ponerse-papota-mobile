@@ -20,6 +20,7 @@ export const esAR = {
     privacy: 'Funciona sin conexión. Tus datos quedan solo en este teléfono.',
   },
   plan: {
+    title: 'Rutina',
     notFound: 'Esa rutina ya no existe.',
     back: 'Volver',
     loadFailed: 'No se pudo cargar la rutina.',

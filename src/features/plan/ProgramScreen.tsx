@@ -137,12 +137,17 @@ export function ProgramScreen({
 
   const back = <Button variant="plain" label={text.back} onPress={() => router.back()} />;
 
-  if (state.status === 'loading') return <SafeAreaView style={styles.container} />;
+  if (state.status === 'loading') {
+    return <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} />;
+  }
 
   if (state.status === 'failed') {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.content}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            {text.title}
+          </Text>
           <Text accessibilityRole="alert" style={{ color: colors.danger }}>
             {text.loadFailed}
           </Text>
@@ -157,6 +162,9 @@ export function ProgramScreen({
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={styles.content}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            {text.title}
+          </Text>
           <Text style={{ color: colors.text }}>{text.notFound}</Text>
           {back}
         </View>

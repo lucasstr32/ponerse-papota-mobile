@@ -20,6 +20,7 @@ import {
 import { ProgramScreen } from '@/features/plan/ProgramScreen';
 import { strings } from '@/i18n';
 import { fill } from '@/i18n/target-message';
+import * as theme from '@/ui/theme';
 
 jest.mock('@/data/db', () => ({ startDatabase: jest.fn() }));
 jest.mock('@/data/plan/days', () => {
@@ -149,6 +150,7 @@ it('says the program is gone and goes back', async () => {
   (useLocalSearchParams as jest.Mock).mockReturnValue({ programId: 'missing' });
   await renderScreen();
   expect(await screen.findByText(text.notFound)).toBeTruthy();
+  expect(screen.getByRole('header', { name: text.title })).toBeTruthy();
   await fireEvent.press(screen.getByRole('button', { name: text.back }));
   expect(router.back).toHaveBeenCalledTimes(1);
 });
@@ -156,6 +158,19 @@ it('says the program is gone and goes back', async () => {
 it('says so when the database fails', async () => {
   await render(<ProgramScreen database={() => Promise.reject(new Error('no database'))} />);
   expect(await screen.findByRole('alert', { name: text.loadFailed })).toBeTruthy();
+  expect(screen.getByRole('header', { name: text.title })).toBeTruthy();
+});
+
+it('paints the theme background while it loads', async () => {
+  jest.spyOn(theme, 'useThemeColors').mockReturnValue({
+    background: '#010203',
+    text: '#000000',
+    muted: '#000000',
+    primary: '#000000',
+    danger: '#000000',
+  });
+  await render(<ProgramScreen database={() => new Promise(() => undefined)} />);
+  expect(screen.root).toHaveStyle({ backgroundColor: '#010203' });
 });
 
 describe('adding and editing days', () => {
