@@ -7,6 +7,13 @@ it('has the role of a button and its label as the name', async () => {
   expect(screen.getByRole('button', { name: 'Exportar' })).toBeTruthy();
 });
 
+it('says whether the panel it opens is expanded', async () => {
+  const { rerender } = await render(<Button label="Opciones" expanded />);
+  expect(screen.getByRole('button', { name: 'Opciones', expanded: true })).toBeTruthy();
+  await rerender(<Button label="Opciones" expanded={false} />);
+  expect(screen.getByRole('button', { name: 'Opciones', expanded: false })).toBeTruthy();
+});
+
 it('calls onPress when pressed', async () => {
   const onPress = jest.fn();
   await render(<Button label="Exportar" onPress={onPress} />);

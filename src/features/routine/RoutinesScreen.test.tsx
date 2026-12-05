@@ -1,13 +1,22 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
+import type { TestInstance } from 'test-renderer';
 
 import { exportRoutine, RoutineExportError } from '@/data/routine/export';
 import { parseRoutine } from '@/data/routine/format';
-import { programs } from '@/data/schema';
+import { insertSession } from '@/data/plan/plan.fixtures';
+import { createProgram } from '@/data/plan/programs';
+import { readProgramPlan } from '@/data/plan/read';
+import { blocks, programs } from '@/data/schema';
 import { seedStarterProgram } from '@/data/seed/starter-program';
 import { prepareDatabase } from '@/data/startup';
-import { applyMigrations, createTestDatabase, type TestDatabase } from '@/data/test-db.fixtures';
+import {
+  applyMigrations,
+  createTestDatabase,
+  dumpTables,
+  type TestDatabase,
+} from '@/data/test-db.fixtures';
 import type { ShareResult } from '@/features/routine/files';
 import { RoutinesScreen } from '@/features/routine/RoutinesScreen';
 import { strings } from '@/i18n';
@@ -84,6 +93,14 @@ async function press(name: string) {
 }
 
 const NAME = 'Torso / Pierna — 4 días';
+
+/** The scroll view around an element, as the renderer has it. */
+function scrollViewOf(element: TestInstance): TestInstance | null {
+  for (let node = element.parent; node; node = node.parent) {
+    if (node.type === 'RCTScrollView') return node;
+  }
+  return null;
+}
 
 describe('the list', () => {
   it('says there are no routines', async () => {
@@ -298,5 +315,296 @@ describe('development tools and logs', () => {
       flags.__DEV__ = previous;
     }
     expect(info).not.toHaveBeenCalled();
+  });
+});
+
+describe('creating and opening', () => {
+  const nameField = () => screen.getByLabelText(text.nameLabel);
+
+  function rows() {
+    return testDb.db.select().from(programs).all();
+  }
+
+  async function startCreating() {
+    await press(text.create);
+  }
+
+  it('lets the first tap reach Create while the keyboard is open', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    expect(scrollViewOf(button(text.createConfirm))?.props.keyboardShouldPersistTaps).toBe(
+      'handled',
+    );
+  });
+
+  it('creates the first routine as the active one, with the default block, and opens it', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    await fireEvent.changeText(nameField(), 'Fuerza');
+    await press(text.createConfirm);
+    await screen.findByText(fill(text.active, { name: 'Fuerza' }));
+    const [program] = rows();
+    expect(program).toMatchObject({ name: 'Fuerza', active: true });
+    const [block] = testDb.db.select().from(blocks).all();
+    expect(block).toMatchObject({ programId: program!.id, name: 'Bloque 1', weeks: 4 });
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/program/[programId]',
+      params: { programId: program!.id },
+    });
+  });
+
+  it('creates a routine that does not take the place of the active one', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await startCreating();
+    await fireEvent.changeText(nameField(), 'Otra');
+    await press(text.createConfirm);
+    await screen.findByText('Otra');
+    expect(
+      rows()
+        .filter((program) => program.active)
+        .map((program) => program.name),
+    ).toEqual([NAME]);
+    expect(rows().find((program) => program.name === 'Otra')?.active).toBe(false);
+  });
+
+  it.each(['', '   '])('refuses the name "%s" and writes nothing', async (value) => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    await fireEvent.changeText(nameField(), value);
+    await press(text.createConfirm);
+    expect(await screen.findByText(strings.plan.errors.nameEmpty)).toBeTruthy();
+    expect(rows()).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('limits the length of the name', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    expect(nameField().props.maxLength).toBe(100);
+    await fireEvent.changeText(nameField(), 'a'.repeat(101));
+    await press(text.createConfirm);
+    expect(
+      await screen.findByText(fill(strings.plan.errors.nameTooLong, { max: 100 })),
+    ).toBeTruthy();
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('writes nothing when the form is canceled', async () => {
+    await renderScreen();
+    await screen.findByText(text.empty);
+    await startCreating();
+    await fireEvent.changeText(nameField(), 'Fuerza');
+    await press(text.cancel);
+    expect(screen.queryByLabelText(text.nameLabel)).toBeNull();
+    expect(rows()).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it('opens a routine and tells how many days it has', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    expect(screen.getByText(fill(text.days, { count: 4 }))).toBeTruthy();
+    await press(fill(text.open, { name: NAME }));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/program/[programId]',
+      params: { programId: rows()[0]!.id },
+    });
+  });
+
+  it('does not say there are no routines when the list fails', async () => {
+    await render(
+      <RoutinesScreen
+        database={() => Promise.reject(new Error('no database'))}
+        files={{ shareRoutineText: share }}
+      />,
+    );
+    expect(await screen.findByRole('alert', { name: text.listFailed })).toBeTruthy();
+    expect(screen.queryByText(text.empty)).toBeNull();
+  });
+});
+
+describe('renaming and choosing the active routine', () => {
+  const nameField = () => screen.getByLabelText(text.nameLabel);
+
+  function rows() {
+    return testDb.db.select().from(programs).all();
+  }
+
+  /** A second routine, not active. */
+  function addSecond() {
+    return createProgram(
+      testDb.db,
+      { name: 'Segunda', blockName: 'Bloque 1' },
+      { activate: false, now: NOW, newId: () => `second${++counter}` },
+    ).programId;
+  }
+
+  it('renames a routine in the database and in the list', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.rename, { name: NAME }));
+    expect(nameField().props.value).toBe(NAME);
+    await fireEvent.changeText(nameField(), 'Mi rutina');
+    await press(text.save);
+    await screen.findByText(fill(text.active, { name: 'Mi rutina' }));
+    expect(rows()[0]!.name).toBe('Mi rutina');
+    expect(screen.getByText(text.renamed)).toBeTruthy();
+  });
+
+  it('refuses an empty name and leaves the routine as it was', async () => {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.rename, { name: NAME }));
+    await fireEvent.changeText(nameField(), '  ');
+    await press(text.save);
+    expect(await screen.findByText(strings.plan.errors.nameEmpty)).toBeTruthy();
+    expect(rows()[0]!.name).toBe(NAME);
+  });
+
+  it('opens the options of one routine at a time, with their state', async () => {
+    seed();
+    addSecond();
+    await renderScreen();
+    await screen.findByText('Segunda');
+    const first = button(fill(text.options, { name: NAME }));
+    expect(first.props.accessibilityState?.expanded ?? first.props['aria-expanded']).toBe(false);
+    await press(fill(text.options, { name: NAME }));
+    expect(button(fill(text.options, { name: NAME })).props.accessibilityState.expanded).toBe(true);
+    await press(fill(text.options, { name: 'Segunda' }));
+    expect(screen.queryByRole('button', { name: fill(text.rename, { name: NAME }) })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: fill(text.rename, { name: 'Segunda' }) }),
+    ).toBeTruthy();
+  });
+
+  it('makes the chosen routine the only active one', async () => {
+    seed();
+    const secondId = addSecond();
+    await renderScreen();
+    await screen.findByText('Segunda');
+    await press(fill(text.options, { name: 'Segunda' }));
+    expect(screen.queryByRole('button', { name: fill(text.useActive, { name: NAME }) })).toBeNull();
+    await press(fill(text.useActive, { name: 'Segunda' }));
+    await screen.findByText(fill(text.active, { name: 'Segunda' }));
+    expect(
+      rows()
+        .filter((program) => program.active)
+        .map((program) => program.id),
+    ).toEqual([secondId]);
+    expect(screen.getByText(fill(text.nowActive, { name: 'Segunda' }))).toBeTruthy();
+    expect(screen.queryByText(fill(text.active, { name: NAME }))).toBeNull();
+  });
+
+  it('hints how to choose one when there are routines but none is active', async () => {
+    addSecond();
+    await renderScreen();
+    expect(await screen.findByText(text.noActive)).toBeTruthy();
+  });
+});
+
+describe('deleting', () => {
+  const rowCount = (table: string) =>
+    (testDb.sqlite.exec(`SELECT COUNT(*) FROM ${table}`)[0]?.values[0]?.[0] ?? 0) as number;
+
+  async function askToDelete() {
+    seed();
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.delete, { name: NAME }));
+  }
+
+  it('shows the confirmation in the screen and deletes nothing by itself', async () => {
+    await askToDelete();
+    expect(screen.getByText(fill(text.deleteMessage, { name: NAME }))).toBeTruthy();
+    expect(button(fill(text.deleteConfirm, { name: NAME }))).toBeTruthy();
+    expect(rowCount('programs')).toBe(1);
+  });
+
+  it('closes the confirmation when a routine is being created', async () => {
+    await askToDelete();
+    await press(text.create);
+    expect(screen.queryByText(fill(text.deleteMessage, { name: NAME }))).toBeNull();
+    expect(screen.getByLabelText(text.nameLabel)).toBeTruthy();
+  });
+
+  it('keeps everything when it is canceled', async () => {
+    await askToDelete();
+    const before = dumpTables(testDb.sqlite);
+    await press(text.cancel);
+    expect(dumpTables(testDb.sqlite)).toEqual(before);
+    expect(screen.queryByText(fill(text.deleteMessage, { name: NAME }))).toBeNull();
+    expect(screen.getByText(fill(text.active, { name: NAME }))).toBeTruthy();
+  });
+
+  it('deletes the program with its blocks, days and slots once confirmed', async () => {
+    await askToDelete();
+    await press(fill(text.deleteConfirm, { name: NAME }));
+    expect(await screen.findByText(fill(text.deleted, { name: NAME }))).toBeTruthy();
+    for (const table of ['programs', 'blocks', 'days', 'slots']) expect(rowCount(table)).toBe(0);
+    expect(screen.queryByText(fill(text.active, { name: NAME }))).toBeNull();
+  });
+
+  it('leaves no active routine when the active one is deleted, and says so', async () => {
+    seed();
+    createProgram(
+      testDb.db,
+      { name: 'Segunda', blockName: 'Bloque 1' },
+      { activate: false, now: NOW, newId: () => `second${++counter}` },
+    );
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.delete, { name: NAME }));
+    await press(fill(text.deleteConfirm, { name: NAME }));
+    expect(await screen.findByText(text.noActive)).toBeTruthy();
+    expect(
+      testDb.db
+        .select()
+        .from(programs)
+        .all()
+        .filter((p) => p.active),
+    ).toHaveLength(0);
+  });
+
+  it('does not touch the sessions already logged', async () => {
+    seed();
+    const program = testDb.db.select().from(programs).get()!;
+    const day = readProgramPlan(testDb.db, program.id)!.days[0]!;
+    const slot = day.slots[0]!;
+    insertSession(testDb.db, {
+      id: 'logged',
+      createdAt: '2026-11-30T09:00:00.000-03:00',
+      programId: program.id,
+      dayId: day.id,
+      dayName: day.name,
+      finished: true,
+      entries: [{ slotUid: slot.uid, exerciseId: slot.exerciseId, kg: 100, reps: 6 }],
+      adjustments: [slot.uid],
+    });
+    const logged = () => {
+      const dump = dumpTables(testDb.sqlite);
+      return [dump.sessions, dump.entries, dump.set_logs, dump.adjustment_logs];
+    };
+    const before = logged();
+    for (const rows of before) expect(rows).not.toHaveLength(0);
+    await renderScreen();
+    await screen.findByText(fill(text.active, { name: NAME }));
+    await press(fill(text.options, { name: NAME }));
+    await press(fill(text.delete, { name: NAME }));
+    await press(fill(text.deleteConfirm, { name: NAME }));
+    await screen.findByText(fill(text.deleted, { name: NAME }));
+    expect(logged()).toEqual(before);
   });
 });

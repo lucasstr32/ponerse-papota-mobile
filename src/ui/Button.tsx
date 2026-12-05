@@ -12,6 +12,8 @@ interface ButtonProps extends Omit<PressableProps, 'children' | 'style' | 'disab
   disabled?: boolean;
   /** True while the action it starts is running; the button does nothing meanwhile. */
   busy?: boolean;
+  /** For a button that opens and closes a panel: whether the panel is open. */
+  expanded?: boolean;
   ref?: Ref<ComponentRef<typeof Pressable>>;
 }
 
@@ -22,6 +24,7 @@ export function Button({
   variant = 'primary',
   disabled = false,
   busy = false,
+  expanded,
   ref,
   ...rest
 }: ButtonProps) {
@@ -34,7 +37,11 @@ export function Button({
       ref={ref}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: inactive, busy }}
+      accessibilityState={
+        expanded === undefined
+          ? { disabled: inactive, busy }
+          : { disabled: inactive, busy, expanded }
+      }
       disabled={inactive}
       onPress={inactive ? undefined : onPress}
       style={[
