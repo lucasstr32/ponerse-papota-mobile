@@ -20,14 +20,18 @@ describe('copyName', () => {
     assert(
       property(
         oneof(
-          string({ unit: 'grapheme', minLength: 1, maxLength: 120 }),
-          array(constantFrom('😀', 'a', 'é'), { minLength: 1, maxLength: 120 }).map((units) =>
-            units.join(''),
-          ),
+          string({ unit: 'grapheme', minLength: 1, maxLength: 120, size: 'max' }),
+          array(constantFrom('😀', 'a', 'é'), {
+            minLength: 1,
+            maxLength: 120,
+            size: 'max',
+          }).map((units) => units.join('')),
         ).filter((name) => name.trim() !== ''),
         (name) => {
-          const copy = copyName(Array.from(name.trim()).slice(0, 100).join(''));
-          expect(Array.from(copy).length).toBeLessThanOrEqual(100);
+          const input = Array.from(name.trim()).slice(0, 100).join('');
+          const copy = copyName(input);
+          expect(Array.from(copy)).toHaveLength(Math.min(Array.from(input).length, 92) + 8);
+          expect(copy.isWellFormed()).toBe(true);
           expect(copy.endsWith(' (copia)')).toBe(true);
           expect(dayInput.safeParse({ name: copy, weekday: null }).success).toBe(true);
         },
