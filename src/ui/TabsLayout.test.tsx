@@ -42,7 +42,9 @@ it('moves to the Routine tab', async () => {
     routerScreen.getByRole('tab', { name: new RegExp(strings.tabs.routine) }),
   );
   expect(routerScreen).toHavePathname('/routine');
-  expect(routerScreen.getByRole('tab', { name: new RegExp(strings.tabs.routine), selected: true }));
+  expect(
+    routerScreen.getByRole('tab', { name: new RegExp(strings.tabs.routine), selected: true }),
+  ).toBeTruthy();
 });
 
 it('draws no placeholder icon', async () => {
