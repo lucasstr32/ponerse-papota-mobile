@@ -120,6 +120,7 @@ function dayRows() {
 it('shows the name, the block and the days in order', async () => {
   await renderScreen();
   expect(await screen.findByRole('header', { name: NAME })).toBeTruthy();
+  expect(screen.getByRole('header', { name: text.blockTitle })).toBeTruthy();
   expect(screen.getByText('Bloque 1')).toBeTruthy();
   expect(screen.getByText('Semanas: 4')).toBeTruthy();
   expect(screen.getByText('Descarga en la semana 4')).toBeTruthy();
@@ -143,6 +144,7 @@ it('says the program has no block', async () => {
   testDb.db.delete(blocks).run();
   await renderScreen();
   expect(await screen.findByText(text.noBlock)).toBeTruthy();
+  expect(screen.getByRole('header', { name: text.blockTitle })).toBeTruthy();
   expect(screen.queryByText(/^Semanas:/)).toBeNull();
 });
 

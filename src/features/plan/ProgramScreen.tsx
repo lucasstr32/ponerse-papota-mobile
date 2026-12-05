@@ -182,6 +182,9 @@ export function ProgramScreen({
         </Text>
 
         <View style={styles.section}>
+          <Text accessibilityRole="header" style={[styles.subtitle, { color: colors.text }]}>
+            {text.blockTitle}
+          </Text>
           {plan.block === null || lines === null ? (
             <Text style={{ color: colors.text }}>{text.noBlock}</Text>
           ) : (
