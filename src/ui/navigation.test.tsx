@@ -72,8 +72,9 @@ async function renderApp(initialUrl: string | null) {
         />
       ),
     },
-    // Without a URL, the router asks the system for the one that opened the app.
-    { initialUrl: initialUrl as string },
+    // `null`, not `undefined`: without a URL the router asks the system for the one that opened
+    // the app, while `undefined` takes the default `/`.
+    { initialUrl },
   );
 }
 
@@ -119,6 +120,7 @@ it('cancels an import started from the Routine tab, leaving one route', async ()
   await act(() => router.push(`/import?uri=${encodeURIComponent(URL)}&at=1`));
   await routerFireEvent.press(await routerScreen.findByRole('button', { name: t.cancel }));
   expect(routerScreen).toHavePathname('/');
+  expect(trainSelected()).toBeTruthy();
   expect(rootRoutes()).toBe(1);
 });
 
@@ -128,5 +130,6 @@ it('goes home after importing, leaving one route', async () => {
   await routerFireEvent.press(await routerScreen.findByRole('button', { name: t.importButton }));
   await routerFireEvent.press(await routerScreen.findByRole('button', { name: t.goHome }));
   expect(routerScreen).toHavePathname('/');
+  expect(trainSelected()).toBeTruthy();
   expect(rootRoutes()).toBe(1);
 });
